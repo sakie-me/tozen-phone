@@ -1,32 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- SAKIΞ Téléphone. Pas d'accès à Internet (principe fondateur, comme le lanceur). -->
+    <!-- Tozen Phone. No internet access (by design, like the launcher). -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
-    <!-- Appli téléphone par défaut : notification d'appel (entrant en plein écran), écran éteint à l'oreille. -->
+    <!-- Default phone app: call notification (full screen when incoming), screen off at the ear. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Notification d'appel "au premier plan" : la pastille d'appel dans la barre d'état, depuis toutes les applis. -->
+    <!-- Foreground call notification: the call chip in the status bar, from any app. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
-    <!-- Accordée d'office à l'appli téléphone par défaut : reconnaître le numéro de la messagerie vocale. -->
+    <!-- Auto-granted to the default phone app: recognise the voicemail number. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
-    <!-- Appels récents (accordée d'office à l'appli téléphone par défaut). -->
+    <!-- Recent calls (auto-granted to the default phone app). -->
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
-    <!-- Mettre / retirer l'étoile des favoris sur un contact (accordée d'office à l'appli téléphone par défaut). -->
+    <!-- Star / unstar a contact (auto-granted to the default phone app). -->
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />
-    <!-- Supprimer une ligne de l'historique (accordée d'office à l'appli téléphone par défaut). -->
+    <!-- Delete a call log row (auto-granted to the default phone app). -->
     <uses-permission android:name="android.permission.WRITE_CALL_LOG" />
+
+    <!-- Contact card: is Discord or VRChat installed, to open it after copying the username. -->
+    <queries>
+        <package android:name="com.discord" />
+        <package android:name="com.vrchat.mobile.playstore" />
+    </queries>
 
     <application
         android:icon="@mipmap/icone"
         android:roundIcon="@mipmap/icone"
-        android:label="Saku"
+        android:label="Tozen Phone"
         android:allowBackup="false"
         android:localeConfig="@xml/locales_config"
-        android:theme="@style/Theme.Sakixi">
+        android:theme="@style/Theme.Tozen">
         <activity
             android:name=".TelephoneActivity"
             android:exported="true"
@@ -36,13 +42,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Exigé par Android pour pouvoir devenir l'appli téléphone par défaut : ouvrir le clavier,
-                 avec ou sans numéro ("tel:"). -->
+            <!-- Required to become the default phone app: open the dialpad, with or without a number ("tel:"). -->
             <intent-filter>
                 <action android:name="android.intent.action.DIAL" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-            <!-- "Voir l'historique des appels" (toucher la notification d'appel manqué d'Android) : onglet RÉCENTS. -->
+            <!-- "View call history" (tapping Android's missed-call notification): RECENTS tab. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -57,19 +62,19 @@
             </intent-filter>
         </activity>
 
-        <!-- L'écran d'appel : par-dessus l'écran verrouillé, une seule instance, hors des applis récentes. -->
+        <!-- Call screen: over the lock screen, single instance, hidden from recent apps. -->
         <activity
-            android:name=".AppelActivity"
+            android:name=".CallActivity"
             android:exported="false"
             android:launchMode="singleInstance"
             android:excludeFromRecents="true"
-            android:taskAffinity="app.sakixi.telephone.appel"
+            android:taskAffinity="app.tozen.phone.appel"
             android:screenOrientation="portrait" />
 
-        <!-- Android confie les appels à ce service quand SAKIΞ Téléphone est l'appli téléphone par défaut.
-             Pas de "IN_CALL_SERVICE_RINGING" : la sonnerie reste jouée par Android. -->
+        <!-- Android hands calls to this service when Tozen Phone is the default phone app.
+             No "IN_CALL_SERVICE_RINGING": Android keeps playing the ringtone. -->
         <service
-            android:name=".AppelService"
+            android:name=".CallService"
             android:exported="true"
             android:permission="android.permission.BIND_INCALL_SERVICE"
             android:foregroundServiceType="phoneCall">
@@ -79,12 +84,12 @@
             </intent-filter>
         </service>
 
-        <receiver android:name=".ActionAppel" android:exported="false" />
+        <receiver android:name=".CallActionReceiver" android:exported="false" />
 
-        <!-- Filtre des inconnus : Android demande à ce service, pour chaque appel entrant, s'il doit sonner.
-             Ne répond que d'après les contacts et le journal d'appels du téléphone (rien ne sort). -->
+        <!-- Unknown-caller filter: Android asks this service, for each incoming call, whether it may ring.
+             Answers only from the phone's contacts and call log (nothing leaves the phone). -->
         <service
-            android:name=".FiltreAppels"
+            android:name=".CallFilterService"
             android:exported="true"
             android:permission="android.permission.BIND_SCREENING_SERVICE">
             <intent-filter>

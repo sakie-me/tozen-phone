@@ -4,14 +4,14 @@ import android.content.Context
 import java.util.Locale
 
 /**
- * Comparer des numéros, quelle que soit leur écriture et le pays.
+ * Compare phone numbers whatever their notation and country.
  *
- * Le même numéro belge s'écrit "0485 30 24 24", "+32 485 30 24 24" ou "0032 485 30 24 24".
- * On ramène tout au "numéro significatif" : sans l'indicatif pays (32) et sans le préfixe national
- * (le 0, ou le 8 en Russie, le 1 en Amérique du Nord…) : "485302424". C'est lui qu'on compare.
+ * The same Belgian number can be written "0485 30 24 24", "+32 485 30 24 24" or "0032 485 30 24 24".
+ * Everything is reduced to the "significant number": no country code (32) and no national prefix
+ * (the 0, or 8 in Russia, 1 in North America...): "485302424". That is what gets compared.
  */
-object Indicatifs {
-    // Indicatifs téléphoniques de tous les pays (code ISO → indicatif). Source : plan de numérotation UIT E.164.
+object CountryCodes {
+    // Calling codes of all countries (ISO code + calling code). Source: ITU E.164 numbering plan.
     private val TABLE: Map<String, String> = """
         af93 al355 dz213 as1 ad376 ao244 ai1 ag1 ar54 am374 aw297 au61 at43 az994 bs1 bh973 bd880 bb1 by375 be32
         bz501 bj229 bm1 bt975 bo591 ba387 bw267 br55 vg1 bn673 bg359 bf226 bi257 kh855 cm237 ca1 cv238 ky1 cf236
@@ -28,39 +28,39 @@ object Indicatifs {
         uz998 vu678 va39 ve58 vn84 wf681 ye967 zm260 zw263 ax358 bq599 io246 sj47 eh212
     """.trim().split(Regex("\\s+")).associate { it.take(2) to it.drop(2) }
 
-    /** Préfixes nationaux qui ne sont pas "0". Italie, Saint-Marin, Vatican : le 0 FAIT partie du numéro. */
-    private fun prefixeNational(pays: String, indicatif: String): String? = when {
-        indicatif == "1" -> "1"
-        pays in setOf("ru", "kz", "by", "tm", "tj") -> "8"
-        pays == "hu" -> "06"
-        pays in setOf("it", "sm", "va") -> null
+    /** National prefixes other than "0". Italy, San Marino, Vatican: the 0 is PART of the number. */
+    private fun nationalPrefix(country: String, callingCode: String): String? = when {
+        callingCode == "1" -> "1"
+        country in setOf("ru", "kz", "by", "tm", "tj") -> "8"
+        country == "hu" -> "06"
+        country in setOf("it", "sm", "va") -> null
         else -> "0"
     }
 
-    /** Pays du téléphone : réseau, sinon carte SIM, sinon langue du système. */
-    fun pays(ctx: Context): String {
+    /** Phone's country: network, else SIM card, else system language. */
+    fun country(ctx: Context): String {
         val tm = ctx.getSystemService(android.telephony.TelephonyManager::class.java)
         return (tm?.networkCountryIso?.takeIf { it.isNotEmpty() } ?: tm?.simCountryIso?.takeIf { it.isNotEmpty() }
             ?: Locale.getDefault().country).lowercase(Locale.ROOT)
     }
 
-    /** Toutes les formes comparables d'un numéro (complet ou en cours de frappe). */
-    fun formes(n: String, pays: String): List<String> {
-        val cc = TABLE[pays]
-        val chiffres = n.filter { it.isDigit() }
-        val formes = mutableListOf(chiffres)
-        val international = when { n.trim().startsWith("+") -> chiffres; chiffres.startsWith("00") -> chiffres.drop(2); else -> null }
+    /** All comparable forms of a number (complete or being typed). */
+    fun variants(n: String, country: String): List<String> {
+        val cc = TABLE[country]
+        val digits = n.filter { it.isDigit() }
+        val forms = mutableListOf(digits)
+        val international = when { n.trim().startsWith("+") -> digits; digits.startsWith("00") -> digits.drop(2); else -> null }
         if (international != null) {
-            formes += international
-            // Indicatif de notre pays : on garde le significatif ("+32 485…" → "485…")
-            if (cc != null && international.startsWith(cc)) formes += international.drop(cc.length)
+            forms += international
+            // Our own country code: keep the significant part ("+32 485..." -> "485...")
+            if (cc != null && international.startsWith(cc)) forms += international.drop(cc.length)
         } else if (cc != null) {
-            // Écrit "à la maison" : sans le préfixe national ("0485…" → "485…"), et sa forme internationale
-            val p = prefixeNational(pays, cc)
-            val significatif = if (p != null && chiffres.startsWith(p)) chiffres.drop(p.length) else chiffres
-            formes += significatif
-            formes += cc + significatif
+            // Written "at home": without the national prefix ("0485..." -> "485..."), plus its international form
+            val p = nationalPrefix(country, cc)
+            val significant = if (p != null && digits.startsWith(p)) digits.drop(p.length) else digits
+            forms += significant
+            forms += cc + significant
         }
-        return formes.filter { it.isNotEmpty() }.distinct()
+        return forms.filter { it.isNotEmpty() }.distinct()
     }
 }

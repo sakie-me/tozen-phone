@@ -27,7 +27,7 @@
     <string name="opt_apropos">À PROPOS</string>
     <string name="opt_par">PAR SAKIE  ·  SAKIE.ME  ›</string>
     <string name="po_ton_message">Ton message</string>
-    <string name="po_credits">CODE SOUS LICENCE POLYFORM NONCOMMERCIAL 1.0.0 : LIBRE DE LE MODIFIER ET LE PARTAGER, JAMAIS DE LE VENDRE. LES NOMS SAKI ET SAKU, LES KANA ET LES LOGOS SONT PROTÉGÉS PAR COPYRIGHT.\nPOLICE JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nSAKU N\'A PAS ACCÈS À INTERNET.\nORIGINAL AVATAR BY LARENS.</string>
+    <string name="po_credits">CODE SOUS LICENCE POLYFORM NONCOMMERCIAL 1.0.0 : LIBRE DE LE MODIFIER ET LE PARTAGER, JAMAIS DE LE VENDRE. LE NOM TOZEN ET LES LOGOS SONT PROTÉGÉS PAR COPYRIGHT.\nPOLICE JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nTOZEN PHONE N\'A PAS ACCÈS À INTERNET.\nORIGINAL AVATAR BY LARENS.</string>
     <string name="ong_options">OPTIONS ›</string>
     <string name="ong_parle">%1$s, onglet %2$d sur %3$d</string>
     <string name="ong_selection">, sélectionné</string>
@@ -110,6 +110,7 @@
     <string name="ap_basculer">BASCULER</string>
     <string name="ap_annuler">ANNULER</string>
     <string name="tuile_bluetooth">BLUETOOTH</string>
+    <string name="ta_copie_colle">Pseudo copié, colle-le dans %1$s</string>
     <string name="ta_copie">%1$s copié</string>
     <string name="tab_recents">RÉCENTS</string>
     <string name="ta_filtre_on">Les inconnus ne sonnent plus</string>
@@ -154,6 +155,10 @@
     <string name="ed_ajouter_numero">+  AJOUTER UN NUMÉRO</string>
     <string name="ed_reseaux">RÉSEAUX</string>
     <string name="ed_ajouter_reseau">+  AJOUTER UN RÉSEAU</string>
+    <string name="ed_postal">ADRESSE</string>
+    <string name="ed_ajouter_postal">+  AJOUTER UNE ADRESSE</string>
+    <string name="ed_postal_hint">Rue, code postal, ville</string>
+    <string name="ed_ajouter_anniv">+  AJOUTER L\'ANNIVERSAIRE</string>
     <string name="ed_supprimer">SUPPRIMER LE CONTACT</string>
     <string name="ed_nouveau">NOUVEAU CONTACT</string>
     <string name="ed_modifier">MODIFIER LE CONTACT</string>
@@ -176,7 +181,15 @@
     <string name="fc_message">MESSAGE</string>
     <string name="fc_ouvrir">OUVRIR</string>
     <string name="fc_copier">COPIER</string>
+    <string name="fc_adresse">ADRESSE</string>
+    <string name="fc_carte">AFFICHER SUR LA CARTE</string>
+    <string name="fc_anniversaire">ANNIVERSAIRE</string>
+    <string name="fc_pas_de_carte">Aucune appli de cartes</string>
     <string name="fc_historique">HISTORIQUE</string>
     <string name="opt_langue">LANGUE</string>
     <string name="langue_auto">AUTOMATIQUE</string>
+    <string name="ap_spoofed">NUMÉRO USURPÉ</string>
+    <string name="ap_telemarketing">DÉMARCHAGE PROBABLE</string>
+    <string name="po_telemarketing">Refuser le démarchage</string>
+    <string name="po_telemarketing_note">NUMÉROS DE DÉMARCHAGE FRANÇAIS ET NUMÉROS USURPÉS, JAMAIS TES CONTACTS. RENVOYÉS VERS TA MESSAGERIE.</string>
 </resources>

@@ -28,7 +28,7 @@
     <string name="opt_apropos">ÜBER</string>
     <string name="opt_par">VON SAKIE  ·  SAKIE.ME  ›</string>
     <string name="po_ton_message">Deine Nachricht</string>
-    <string name="po_credits">CODE UNTER DER LIZENZ POLYFORM NONCOMMERCIAL 1.0.0: FREI ZUM ÄNDERN UND TEILEN, NIEMALS ZUM VERKAUFEN. DIE NAMEN SAKI UND SAKU, DIE KANA UND DIE LOGOS SIND URHEBERRECHTLICH GESCHÜTZT.\nSCHRIFT JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nSAKU HAT KEINEN INTERNETZUGANG.\nORIGINAL AVATAR BY LARENS.</string>
+    <string name="po_credits">CODE UNTER DER LIZENZ POLYFORM NONCOMMERCIAL 1.0.0: FREI ZUM ÄNDERN UND TEILEN, NIEMALS ZUM VERKAUFEN. DER NAME TOZEN UND DIE LOGOS SIND URHEBERRECHTLICH GESCHÜTZT.\nSCHRIFT JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nTOZEN PHONE HAT KEINEN INTERNETZUGANG.\nORIGINAL AVATAR BY LARENS.</string>
     <string name="ong_options">OPTIONEN ›</string>
     <string name="ong_parle">%1$s, Tab %2$d von %3$d</string>
     <string name="ong_selection">, ausgewählt</string>
@@ -111,6 +111,7 @@
     <string name="ap_basculer">WECHSELN</string>
     <string name="ap_annuler">ABBRECHEN</string>
     <string name="tuile_bluetooth">BLUETOOTH</string>
+    <string name="ta_copie_colle">Name kopiert, in %1$s einfügen</string>
     <string name="ta_copie">%1$s kopiert</string>
     <string name="tab_recents">ANRUFE</string>
     <string name="ta_filtre_on">Unbekannte Anrufer klingeln nicht mehr</string>
@@ -155,6 +156,10 @@
     <string name="ed_ajouter_numero">+  NUMMER HINZUFÜGEN</string>
     <string name="ed_reseaux">SOZIALE NETZWERKE</string>
     <string name="ed_ajouter_reseau">+  NETZWERK HINZUFÜGEN</string>
+    <string name="ed_postal">ADRESSE</string>
+    <string name="ed_ajouter_postal">+  ADRESSE HINZUFÜGEN</string>
+    <string name="ed_postal_hint">Straße, PLZ, Ort</string>
+    <string name="ed_ajouter_anniv">+  GEBURTSTAG HINZUFÜGEN</string>
     <string name="ed_supprimer">KONTAKT LÖSCHEN</string>
     <string name="ed_nouveau">NEUER KONTAKT</string>
     <string name="ed_modifier">KONTAKT BEARBEITEN</string>
@@ -177,7 +182,15 @@
     <string name="fc_message">NACHRICHT</string>
     <string name="fc_ouvrir">ÖFFNEN</string>
     <string name="fc_copier">KOPIEREN</string>
+    <string name="fc_adresse">ADRESSE</string>
+    <string name="fc_carte">AUF KARTE ZEIGEN</string>
+    <string name="fc_anniversaire">GEBURTSTAG</string>
+    <string name="fc_pas_de_carte">Keine Karten-App gefunden</string>
     <string name="fc_historique">VERLAUF</string>
     <string name="opt_langue">SPRACHE</string>
     <string name="langue_auto">AUTOMATISCH</string>
+    <string name="ap_spoofed">GEFÄLSCHTE NUMMER</string>
+    <string name="ap_telemarketing">WAHRSCHEINLICH WERBUNG</string>
+    <string name="po_telemarketing">Werbeanrufe ablehnen</string>
+    <string name="po_telemarketing_note">FRANZÖSISCHE WERBENUMMERN UND GEFÄLSCHTE NUMMERN, NIE DEINE KONTAKTE. GEHEN AUF DEINE MAILBOX.</string>
 </resources>

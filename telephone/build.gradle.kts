@@ -8,11 +8,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.sakixi.telephone"
+        applicationId = "app.tozen.phone"
         minSdk = 34
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.0-beta"
+        versionCode = 3
+        versionName = "0.2.0"
     }
 
     compileOptions {

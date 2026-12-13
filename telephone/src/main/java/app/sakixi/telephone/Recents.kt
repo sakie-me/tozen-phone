@@ -16,132 +16,132 @@ import android.view.ViewConfiguration
 import android.widget.OverScroller
 import android.graphics.RectF
 import app.sakixi.Accessible
-import app.sakixi.Couleurs
+import app.sakixi.Palette
 import app.sakixi.Zone
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.abs
 
-/** Une ligne des appels récents : les appels successifs du même numéro et du même type sont regroupés. */
-data class Recent(val numero: String, val nom: String?, val contactId: Long?, val type: Int, val date: Long, val nombre: Int, val debut: Long = date, val bloque: Boolean = false, val filtre: Boolean = false)
+/** One row of recent calls: consecutive calls with the same number and kind are grouped. */
+data class Recent(val number: String, val name: String?, val contactId: Long?, val type: Int, val date: Long, val count: Int, val start: Long = date, val blocked: Boolean = false, val filtered: Boolean = false)
 
-object JournalAppels {
-    /** Les 300 derniers appels du journal d'Android, regroupés. Vide si l'accès est refusé. */
-    fun lire(ctx: Context): List<Recent> {
-        val bruts = ArrayList<Recent>()
+object CallHistory {
+    /** The last 300 calls of Android's call log, grouped. Empty if access is denied. */
+    fun read(ctx: Context): List<Recent> {
+        val raw = ArrayList<Recent>()
         runCatching {
             ctx.contentResolver.query(
                 CallLog.Calls.CONTENT_URI.buildUpon().appendQueryParameter(CallLog.Calls.LIMIT_PARAM_KEY, "300").build(),
                 arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.BLOCK_REASON),
                 null, null, "${CallLog.Calls.DATE} DESC",
             )?.use { c ->
-                while (c.moveToNext()) bruts += Recent(c.getString(0).orEmpty(), c.getString(1)?.takeIf { it.isNotBlank() }, null, c.getInt(2), c.getLong(3), 1,
-                    // Filtré par SAKIΞ (filtre des inconnus) : Android le note « bloqué par l'appli de filtrage ».
-                    filtre = c.getInt(4) == CallLog.Calls.BLOCK_REASON_CALL_SCREENING_SERVICE)
+                while (c.moveToNext()) raw += Recent(c.getString(0).orEmpty(), c.getString(1)?.takeIf { it.isNotBlank() }, null, c.getInt(2), c.getLong(3), 1,
+                    // Filtered by SAKIΞ (unknown-caller filter): Android records it as "blocked by the screening app".
+                    filtered = c.getInt(4) == CallLog.Calls.BLOCK_REASON_CALL_SCREENING_SERVICE)
             }
         }
-        // Regroupe les appels qui se suivent (même numéro, même type) : "MAMAN (3)"
-        val groupes = ArrayList<Recent>()
-        for (r in bruts) {
-            val d = groupes.lastOrNull()
-            if (d != null && d.numero == r.numero && genre(d.type) == genre(r.type)) groupes[groupes.size - 1] = d.copy(nombre = d.nombre + 1, debut = r.date)
-            else groupes += r
+        // Group consecutive calls (same number, same kind): "MAMAN (3)"
+        val groups = ArrayList<Recent>()
+        for (r in raw) {
+            val d = groups.lastOrNull()
+            if (d != null && d.number == r.number && kind(d.type) == kind(r.type)) groups[groups.size - 1] = d.copy(count = d.count + 1, start = r.date)
+            else groups += r
         }
-        // Rapide : le nom vient du journal lui-même (Android le
-        // mémorise à chaque appel), les numéros bloqués et la messagerie sont lus UNE fois, pas par ligne.
-        // La fiche du contact n'est cherchée qu'au toucher (chercher()).
-        val pays = Indicatifs.pays(ctx)
-        val messagerie = runCatching {
+        // Fast: the name comes from the log itself (Android stores it on every call); blocked
+        // numbers and voicemail are read ONCE, not per row. The contact card is only looked up
+        // on tap (lookup()).
+        val country = CountryCodes.country(ctx)
+        val voicemail = runCatching {
             ctx.getSystemService(android.telephony.TelephonyManager::class.java)?.voiceMailNumber
         }.getOrNull()?.takeIf { it.isNotEmpty() }
-        val bloques = HashSet<String>()
+        val blocked = HashSet<String>()
         runCatching {
             ctx.contentResolver.query(android.provider.BlockedNumberContract.BlockedNumbers.CONTENT_URI,
                 arrayOf(android.provider.BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER,
                     android.provider.BlockedNumberContract.BlockedNumbers.COLUMN_E164_NUMBER), null, null, null)
-                ?.use { c -> while (c.moveToNext()) for (k in 0..1) c.getString(k)?.let { bloques += it.filter { ch -> ch.isDigit() } } }
+                ?.use { c -> while (c.moveToNext()) for (k in 0..1) c.getString(k)?.let { blocked += it.filter { ch -> ch.isDigit() } } }
         }
-        fun estBloque(n: String): Boolean {
-            if (n.isBlank() || bloques.isEmpty()) return false
-            val formes = Indicatifs.formes(n, pays)
-            return bloques.any { b -> formes.any { it == b } || android.telephony.PhoneNumberUtils.areSamePhoneNumber(b, n, pays) }
+        fun isBlocked(n: String): Boolean {
+            if (n.isBlank() || blocked.isEmpty()) return false
+            val variants = CountryCodes.variants(n, country)
+            return blocked.any { b -> variants.any { it == b } || android.telephony.PhoneNumberUtils.areSamePhoneNumber(b, n, country) }
         }
-        val vus = HashMap<String, Pair<Boolean, Boolean>>()   // numéro → (messagerie, bloqué)
-        return groupes.map { r ->
-            val (vm, bl) = vus.getOrPut(r.numero) {
-                (messagerie != null && android.telephony.PhoneNumberUtils.areSamePhoneNumber(messagerie, r.numero, pays)) to estBloque(r.numero)
+        val seen = HashMap<String, Pair<Boolean, Boolean>>()   // number -> (voicemail, blocked)
+        return groups.map { r ->
+            val (vm, bl) = seen.getOrPut(r.number) {
+                (voicemail != null && android.telephony.PhoneNumberUtils.areSamePhoneNumber(voicemail, r.number, country)) to isBlocked(r.number)
             }
-            r.copy(nom = if (vm) ctx.getString(R.string.messagerie) else r.nom, bloque = bl)
+            r.copy(name = if (vm) ctx.getString(R.string.messagerie) else r.name, blocked = bl)
         }
     }
 
-    /** Le dernier journal lu, gardé en mémoire : l'onglet s'affiche aussitôt, la mise à jour suit en douce. */
-    @Volatile var dernier: List<Recent>? = null
+    /** The last log read, kept in memory: the tab shows at once, the refresh follows quietly. */
+    @Volatile var lastRead: List<Recent>? = null
 
-    /** Retire une ligne (tout son groupe) de l'historique. */
-    fun supprimer(ctx: Context, r: Recent) = runCatching {
+    /** Removes a row (its whole group) from the history. */
+    fun delete(ctx: Context, r: Recent) = runCatching {
         ctx.contentResolver.delete(CallLog.Calls.CONTENT_URI,
-            "${CallLog.Calls.NUMBER} = ? AND ${CallLog.Calls.DATE} BETWEEN ? AND ?", arrayOf(r.numero, r.debut.toString(), r.date.toString()))
+            "${CallLog.Calls.NUMBER} = ? AND ${CallLog.Calls.DATE} BETWEEN ? AND ?", arrayOf(r.number, r.start.toString(), r.date.toString()))
     }.isSuccess
 
-    /** Manqué, entrant, sortant (les rejetés et bloqués comptent comme manqués). */
-    fun genre(type: Int) = when (type) {
+    /** Missed, incoming, outgoing (rejected and blocked count as missed). */
+    fun kind(type: Int) = when (type) {
         CallLog.Calls.MISSED_TYPE, CallLog.Calls.REJECTED_TYPE, CallLog.Calls.BLOCKED_TYPE -> 0
         CallLog.Calls.INCOMING_TYPE, CallLog.Calls.ANSWERED_EXTERNALLY_TYPE -> 1
         else -> 2
     }
 
-    /** La liste de blocage d'Android (partagée avec les autres applis), avec le nom quand le numéro est un contact. */
-    fun bloques(ctx: Context): List<Recent> = runCatching {
+    /** Android's block list (shared with other apps), with the name when the number is a contact. */
+    fun blockedCalls(ctx: Context): List<Recent> = runCatching {
         val l = ArrayList<Recent>()
         ctx.contentResolver.query(android.provider.BlockedNumberContract.BlockedNumbers.CONTENT_URI,
             arrayOf(android.provider.BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER), null, null, null)
             ?.use { c -> while (c.moveToNext()) c.getString(0)?.takeIf { it.isNotBlank() }?.let { n ->
-                val (nom, id) = chercher(ctx, n)
-                l += Recent(n, nom, id, CallLog.Calls.INCOMING_TYPE, 0L, 1, bloque = true)
+                val (name, id) = lookup(ctx, n)
+                l += Recent(n, name, id, CallLog.Calls.INCOMING_TYPE, 0L, 1, blocked = true)
             } }
-        l.sortedBy { (it.nom ?: it.numero).lowercase() }
+        l.sortedBy { (it.name ?: it.number).lowercase() }
     }.getOrDefault(emptyList())
 
-    fun moment(ctx: Context, t: Long): String {
+    fun timeLabel(ctx: Context, t: Long): String {
         val c = Calendar.getInstance(); val a = Calendar.getInstance().apply { timeInMillis = t }
-        val heure = "%02d:%02d".format(a.get(Calendar.HOUR_OF_DAY), a.get(Calendar.MINUTE))
-        val jours = ((c.apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+        val hour = "%02d:%02d".format(a.get(Calendar.HOUR_OF_DAY), a.get(Calendar.MINUTE))
+        val days = ((c.apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
             - a.clone().let { it as Calendar }.apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis) / 86_400_000L)
         return when {
-            jours <= 0L -> heure
-            jours == 1L -> ctx.getString(R.string.re_hier, heure)
-            jours < 7L -> ctx.resources.configuration.locales[0].let { l -> a.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, l).orEmpty().uppercase(l) } + " $heure"
+            days <= 0L -> hour
+            days == 1L -> ctx.getString(R.string.re_hier, hour)
+            days < 7L -> ctx.resources.configuration.locales[0].let { l -> a.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, l).orEmpty().uppercase(l) } + " $hour"
             else -> "%02d/%02d".format(a.get(Calendar.DAY_OF_MONTH), a.get(Calendar.MONTH) + 1) +
                 (if (a.get(Calendar.YEAR) != Calendar.getInstance().get(Calendar.YEAR)) "/" + a.get(Calendar.YEAR) % 100 else "")
         }
     }
 
-    /** Les derniers appels avec ce contact (tous ses numéros), du plus récent au plus ancien : (texte, manqué). */
-    fun historique(ctx: Context, numeros: List<String>, combien: Int = 5): List<Pair<String, Boolean>> = runCatching {
-        if (numeros.isEmpty()) return emptyList()
-        val pays = Indicatifs.pays(ctx)
-        val formes = numeros.flatMap { Indicatifs.formes(it, pays) }.toHashSet()
+    /** The latest calls with this contact (all its numbers), newest first: (text, missed). */
+    fun history(ctx: Context, numbers: List<String>, count: Int = 5): List<Pair<String, Boolean>> = runCatching {
+        if (numbers.isEmpty()) return emptyList()
+        val country = CountryCodes.country(ctx)
+        val variants = numbers.flatMap { CountryCodes.variants(it, country) }.toHashSet()
         val l = ArrayList<Pair<String, Boolean>>()
         ctx.contentResolver.query(
             CallLog.Calls.CONTENT_URI.buildUpon().appendQueryParameter(CallLog.Calls.LIMIT_PARAM_KEY, "1000").build(),
             arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION),
             null, null, "${CallLog.Calls.DATE} DESC",
         )?.use { c ->
-            while (c.moveToNext() && l.size < combien) {
+            while (c.moveToNext() && l.size < count) {
                 val n = c.getString(0).orEmpty(); if (n.isBlank()) continue
-                val sien = Indicatifs.formes(n, pays).any { it in formes } ||
-                    numeros.any { android.telephony.PhoneNumberUtils.areSamePhoneNumber(it, n, pays) }
-                if (!sien) continue
-                val g = genre(c.getInt(1)); val d = c.getLong(3)
-                val duree = if (g == 0 || d <= 0) "" else "  ·  " + (if (d < 60) ctx.getString(R.string.re_sec, d) else ctx.getString(R.string.re_min, (d + 30) / 60))
-                l += ((when (g) { 0 -> ctx.getString(R.string.re_manque); 1 -> ctx.getString(R.string.re_entrant); else -> ctx.getString(R.string.re_sortant) }) + "  ·  " + moment(ctx, c.getLong(2)) + duree) to (g == 0)
+                val isTheirs = CountryCodes.variants(n, country).any { it in variants } ||
+                    numbers.any { android.telephony.PhoneNumberUtils.areSamePhoneNumber(it, n, country) }
+                if (!isTheirs) continue
+                val g = kind(c.getInt(1)); val d = c.getLong(3)
+                val duration = if (g == 0 || d <= 0) "" else "  ·  " + (if (d < 60) ctx.getString(R.string.re_sec, d) else ctx.getString(R.string.re_min, (d + 30) / 60))
+                l += ((when (g) { 0 -> ctx.getString(R.string.re_manque); 1 -> ctx.getString(R.string.re_entrant); else -> ctx.getString(R.string.re_sortant) }) + "  ·  " + timeLabel(ctx, c.getLong(2)) + duration) to (g == 0)
             }
         }
         l
     }.getOrDefault(emptyList())
 
-    fun chercher(ctx: Context, n: String): Pair<String?, Long?> {
+    fun lookup(ctx: Context, n: String): Pair<String?, Long?> {
         if (n.isBlank()) return null to null
         return runCatching {
             ctx.contentResolver.query(Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(n)),
@@ -152,180 +152,181 @@ object JournalAppels {
 }
 
 /**
- * Onglet RÉCENTS : nom en grand (rouge si manqué), dessous le type et le moment en gris.
- * Un toucher ouvre la fiche du contact (ou le clavier avec le numéro pour un inconnu) : jamais d'appel direct.
+ * RECENTS tab: name in large type (red if missed), kind and time below in grey.
+ * A tap opens the contact card (or the dialpad with the number for an unknown caller): never a direct call.
  */
 @SuppressLint("ViewConstructor")
-class ListeRecents(ctx: Context, mono: Typeface, monoLeger: Typeface, private val toucher: (Recent) -> Unit) : View(ctx) {
-    /** Appui long sur une ligne : le menu d'actions (bloquer, copier…). */
-    var appuiLong: (Recent) -> Unit = {}
-    private var longFait = false
-    // La ligne ne s'allume qu'après 100 ms sans bouger : un glissé ne fait jamais clignoter la ligne touchée.
-    private var appuiVisible = false
-    private val montrerAppui = Runnable { if (!glisse && appuye >= 0) { appuiVisible = true; invalidate() } }
-    private val long = Runnable {
-        recents.getOrNull(appuye)?.let { longFait = true; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); appuiLong(it) }
-        appuye = -1; invalidate()
+class RecentsList(ctx: Context, mono: Typeface, monoLight: Typeface, private val onTap: (Recent) -> Unit) : View(ctx) {
+    /** Long press on a row: the action menu (block, copy...). */
+    var onLongPress: (Recent) -> Unit = {}
+    private var longDone = false
+    // The row only lights up after 100 ms without moving: a drag never flashes the touched row.
+    private var pressVisible = false
+    private val showPress = Runnable { if (!dragging && pressed >= 0) { pressVisible = true; invalidate() } }
+    private val longPress = Runnable {
+        recents.getOrNull(pressed)?.let { longDone = true; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onLongPress(it) }
+        pressed = -1; invalidate()
     }
     private fun dp(v: Float) = v * resources.displayMetrics.density
-    /** Taille de texte qui suit le réglage d'Android, plafonnée à +30 % (voir TexteSysteme). */
+    /** Text size that follows the Android setting, capped at +30 % (see FontScale). */
     private fun sp(v: Float) = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, v, resources.displayMetrics)
-    private val marge = dp(28f)
-    private val haut = dp(170f)                // sous les onglets, comme la liste des contacts
-    private val hLigne = dp(72f)
+    private val margin = dp(28f)
+    private val top = dp(170f)                // below the tabs, like the contact list
+    private val rowHeight = dp(72f)
 
     var recents: List<Recent> = emptyList()
-        set(v) { field = v; charge = true; defil = defil.coerceIn(0f, max()); invalidate() }
-    /** Faux tant que le journal n'a jamais été lu : on n'affiche pas « AUCUN APPEL » à tort. */
-    private var charge = false
-    var vide: String? = null
+        set(v) { field = v; loaded = true; scroll = scroll.coerceIn(0f, maxScroll()); invalidate() }
+    /** False until the log has been read once: avoids showing "NO CALLS" wrongly. */
+    private var loaded = false
+    var empty: String? = null
         set(v) { field = v; invalidate() }
-    var toucherVide: () -> Unit = {}
-    var texteVide = context.getString(R.string.re_aucun)
-    /** Ligne d'information sous le nom (par défaut : type et moment de l'appel). */
+    var onEmptyTap: () -> Unit = {}
+    var emptyText = context.getString(R.string.re_aucun)
+    /** Info line under the name (default: kind and time of the call). */
     var info: ((Recent) -> String)? = null
-    /** Lien discret à droite, au-dessus de la liste (« BLOQUÉS (3) › »). */
-    var lien: String? = null
+    /** Discreet link at the right, above the list ("BLOCKED (3) >"). */
+    var link: String? = null
         set(v) { field = v; invalidate() }
-    var surLien: () -> Unit = {}
-    /** Lien à gauche, même hauteur (l'interrupteur du filtre des inconnus), et s'il est « allumé » (rouge). */
-    var lienGauche: String? = null
+    var onLink: () -> Unit = {}
+    /** Link at the left, same height (the unknown-caller filter switch), and whether it is "lit" (red). */
+    var leftLink: String? = null
         set(v) { field = v; invalidate() }
-    var lienGaucheAllume = false
+    var leftLinkLit = false
         set(v) { field = v; invalidate() }
-    var surLienGauche: () -> Unit = {}
-    /** Panneau posé par-dessus les onglets : « ‹ RÉCENTS » en haut à gauche, un titre à droite. */
-    var retour: String? = null
-    var titre = ""
-    var surRetour: () -> Unit = {}
-    private val pRetour = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = mono; textSize = sp(12f); letterSpacing = 0.12f; color = Couleurs.SELECTION }
-    private val pLien = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = mono; textSize = sp(11f); letterSpacing = 0.12f; color = Couleurs.GRIS; textAlign = Paint.Align.RIGHT }
-    private val pLienG = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = mono; textSize = sp(11f); letterSpacing = 0.12f }
-    private var downEntete = 0   // 1 = lien, 2 = retour, 3 = lien gauche
+    var onLeftLink: () -> Unit = {}
+    /** Panel laid over the tabs: "< RECENTS" at the top left, a title at the right. */
+    var backLabel: String? = null
+    var title = ""
+    var onBack: () -> Unit = {}
+    private val backPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = mono; textSize = sp(12f); letterSpacing = 0.12f; color = Palette.ACCENT }
+    private val linkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = mono; textSize = sp(11f); letterSpacing = 0.12f; color = Palette.TEXT_SECONDARY; textAlign = Paint.Align.RIGHT }
+    private val leftLinkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = mono; textSize = sp(11f); letterSpacing = 0.12f }
+    private var downHeader = 0   // 1 = link, 2 = back, 3 = left link
 
-    private val pNom = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = monoLeger; textSize = dp(22f) }
-    private val pInfo = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = mono; textSize = sp(11f); letterSpacing = 0.12f; color = Couleurs.GRIS }
-    private val pVide = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = mono; textSize = sp(12f); letterSpacing = 0.12f; color = Couleurs.GRIS }
-    private val pAppui = Paint().apply { color = Couleurs.SANG }
+    private val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = monoLight; textSize = dp(22f) }
+    private val infoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = mono; textSize = sp(11f); letterSpacing = 0.12f; color = Palette.TEXT_SECONDARY }
+    private val emptyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = mono; textSize = sp(12f); letterSpacing = 0.12f; color = Palette.TEXT_SECONDARY }
+    private val pressPaint = Paint().apply { color = Palette.PRESSED }
 
-    private var defil = 0f
-    private fun max() = (recents.size * hLigne - (height - haut - dp(40f))).coerceAtLeast(0f)
-    private val defileur = OverScroller(ctx)
-    private var suivi: VelocityTracker? = null
-    private var yAvant = 0f; private var yDepart = 0f; private var glisse = false; private var appuye = -1
-    private val seuil = ViewConfiguration.get(ctx).scaledTouchSlop
+    private var scroll = 0f
+    private fun maxScroll() = (recents.size * rowHeight - (height - top - dp(40f))).coerceAtLeast(0f)
+    private val scroller = OverScroller(ctx)
+    private var tracker: VelocityTracker? = null
+    private var lastY = 0f; private var startY = 0f; private var dragging = false; private var pressed = -1
+    private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
 
 
-    // --- Lecteur d'écran (TalkBack) : description en coulisse, rien ne change à l'écran.
-    private fun bas(t: String) = t.lowercase(Locale.FRENCH)
-    private fun zonesAccessibles(): List<Zone> = buildList {
-        retour?.let { add(Zone(RectF(0f, dp(70f), width / 2f, dp(140f)), context.getString(R.string.retour_a, bas(it)), toucher = { surRetour() })); if (titre.isNotEmpty()) add(Zone(RectF(width / 2f, dp(70f), width.toFloat(), dp(140f)), bas(titre), titre = true)) }
-        lienGauche?.let { add(Zone(RectF(0f, haut - dp(56f), width / 2f, haut), context.getString(R.string.re_filtre_parle), toucher = { surLienGauche() }, coche = lienGaucheAllume)) }
-        lien?.let { add(Zone(RectF(width / 2f, haut - dp(56f), width.toFloat(), haut), bas(it.replace("›", "").trim()), toucher = { surLien() })) }
-        vide?.let { add(Zone(RectF(0f, haut, width.toFloat(), haut + hLigne), bas(it), toucher = { toucherVide() })); return@buildList }
-        if (recents.isEmpty() && charge) { add(Zone(RectF(0f, haut, width.toFloat(), haut + hLigne), bas(texteVide))); return@buildList }
+    // --- Screen reader (TalkBack): description behind the scenes, nothing changes on screen.
+    private fun lower(t: String) = t.lowercase(Locale.FRENCH)
+    /** Unknown caller from a French telemarketing range (see CallerChecks). */
+    private fun telemarketing(r: Recent) = r.name == null && CallerChecks.isLikelyTelemarketing(context, r.number)
+    private fun accessibleZones(): List<Zone> = buildList {
+        backLabel?.let { add(Zone(RectF(0f, dp(70f), width / 2f, dp(140f)), context.getString(R.string.retour_a, lower(it)), onTap = { onBack() })); if (title.isNotEmpty()) add(Zone(RectF(width / 2f, dp(70f), width.toFloat(), dp(140f)), lower(title), isHeading = true)) }
+        leftLink?.let { add(Zone(RectF(0f, top - dp(56f), width / 2f, top), context.getString(R.string.re_filtre_parle), onTap = { onLeftLink() }, checked = leftLinkLit)) }
+        link?.let { add(Zone(RectF(width / 2f, top - dp(56f), width.toFloat(), top), lower(it.replace("›", "").trim()), onTap = { onLink() })) }
+        empty?.let { add(Zone(RectF(0f, top, width.toFloat(), top + rowHeight), lower(it), onTap = { onEmptyTap() })); return@buildList }
+        if (recents.isEmpty() && loaded) { add(Zone(RectF(0f, top, width.toFloat(), top + rowHeight), lower(emptyText))); return@buildList }
         for ((i, r) in recents.withIndex()) {
-            val y = haut + i * hLigne - defil
-            if (y + hLigne <= haut || y >= height) continue
-            val nom = r.nom ?: Repertoire.lisible(context, r.numero).ifEmpty { context.getString(R.string.numero_masque) }
-            val genre = bas(if (r.filtre) context.getString(R.string.re_filtre) else when (JournalAppels.genre(r.type)) { 0 -> context.getString(R.string.re_manque); 1 -> context.getString(R.string.re_entrant); else -> context.getString(R.string.re_sortant) })
-            val detail = info?.invoke(r)?.let { bas(it) } ?: (context.getString(R.string.re_appel_parle, genre, bas(JournalAppels.moment(context, r.date))) + (if (r.bloque) ", " + bas(context.getString(R.string.re_bloque)) else ""))
-            add(Zone(RectF(0f, maxOf(y, haut), width.toFloat(), minOf(y + hLigne, height.toFloat())),
-                nom + (if (r.nombre > 1) context.getString(R.string.re_fois, r.nombre) else "") + ". " + detail,
-                toucher = { toucher(r) }, appuiLong = { appuiLong(r) }, nomAppuiLong = context.getString(R.string.re_plus_actions)))
+            val y = top + i * rowHeight - scroll
+            if (y + rowHeight <= top || y >= height) continue
+            val name = r.name ?: ContactBook.formatNumber(context, r.number).ifEmpty { context.getString(R.string.numero_masque) }
+            val kind = lower(if (r.filtered) context.getString(R.string.re_filtre) else when (CallHistory.kind(r.type)) { 0 -> context.getString(R.string.re_manque); 1 -> context.getString(R.string.re_entrant); else -> context.getString(R.string.re_sortant) })
+            val detail = info?.invoke(r)?.let { lower(it) } ?: (context.getString(R.string.re_appel_parle, kind, lower(CallHistory.timeLabel(context, r.date))) + (if (r.blocked) ", " + lower(context.getString(R.string.re_bloque)) else "") + (if (telemarketing(r)) ", " + lower(context.getString(R.string.ap_telemarketing)) else ""))
+            add(Zone(RectF(0f, maxOf(y, top), width.toFloat(), minOf(y + rowHeight, height.toFloat())),
+                name + (if (r.count > 1) context.getString(R.string.re_fois, r.count) else "") + ". " + detail,
+                onTap = { onTap(r) }, onLongPress = { onLongPress(r) }, longPressLabel = context.getString(R.string.re_plus_actions)))
         }
     }
-    private val acces = Accessible(this, ::zonesAccessibles) { sens ->
-        val avant = defil
-        defil = (defil + sens * (height - haut - hLigne)).coerceIn(0f, max())
-        invalidate(); defil != avant
+    private val access = Accessible(this, ::accessibleZones) { direction ->
+        val before = scroll
+        scroll = (scroll + direction * (height - top - rowHeight)).coerceIn(0f, maxScroll())
+        invalidate(); scroll != before
     }
-    override fun getAccessibilityNodeProvider() = acces
-    override fun dispatchHoverEvent(e: MotionEvent) = acces.survol(e) || super.dispatchHoverEvent(e)
+    override fun getAccessibilityNodeProvider() = access
+    override fun dispatchHoverEvent(e: MotionEvent) = access.hover(e) || super.dispatchHoverEvent(e)
 
     override fun onDraw(c: Canvas) {
-        acces.dessine()
-        c.drawColor(Couleurs.FOND)
-        retour?.let { c.drawText("‹  $it", marge, dp(110f), pRetour); c.drawText(titre, width - marge, dp(110f), pLien) }
-        lien?.let { c.drawText(it, width - marge, haut - dp(22f), pLien) }
-        lienGauche?.let { pLienG.color = if (lienGaucheAllume) Couleurs.SELECTION else Couleurs.GRIS; c.drawText(it, marge, haut - dp(22f), pLienG) }
-        vide?.let { c.drawText(it, marge, haut + dp(30f), pVide); return }
-        if (recents.isEmpty()) { if (charge) c.drawText(texteVide, marge, haut + dp(30f), pVide); return }
-        c.save(); c.clipRect(0f, haut - dp(10f), width.toFloat(), height.toFloat())
-        val premier = (defil / hLigne).toInt().coerceAtLeast(0)
-        var i = premier
+        access.checkForChanges()
+        c.drawColor(Palette.BACKGROUND)
+        backLabel?.let { c.drawText("‹  $it", margin, dp(110f), backPaint); c.drawText(title, width - margin, dp(110f), linkPaint) }
+        link?.let { c.drawText(it, width - margin, top - dp(22f), linkPaint) }
+        leftLink?.let { leftLinkPaint.color = if (leftLinkLit) Palette.ACCENT else Palette.TEXT_SECONDARY; c.drawText(it, margin, top - dp(22f), leftLinkPaint) }
+        empty?.let { c.drawText(it, margin, top + dp(30f), emptyPaint); return }
+        if (recents.isEmpty()) { if (loaded) c.drawText(emptyText, margin, top + dp(30f), emptyPaint); return }
+        c.save(); c.clipRect(0f, top - dp(10f), width.toFloat(), height.toFloat())
+        val first = (scroll / rowHeight).toInt().coerceAtLeast(0)
+        var i = first
         while (i < recents.size) {
-            val y = haut + i * hLigne - defil
+            val y = top + i * rowHeight - scroll
             if (y > height) break
             val r = recents[i]
-            if (i == appuye && appuiVisible) c.drawRect(0f, y, width.toFloat(), y + hLigne, pAppui)
-            val manque = JournalAppels.genre(r.type) == 0
-            pNom.color = if (manque) Couleurs.SELECTION else Couleurs.BLANC
-            // Majuscules selon l'option AFFICHAGE, comme CONTACTS et la fiche.
-            var nom = r.nom?.let { Reglages.nomAffiche(context, it) } ?: Repertoire.lisible(context, r.numero).ifEmpty { context.getString(R.string.numero_masque).uppercase() }
-            val suffixe = if (r.nombre > 1) "  (${r.nombre})" else ""
-            while (pNom.measureText(nom + suffixe) > width - 2 * marge && nom.length > 2) nom = nom.dropLast(2) + "…"
-            c.drawText(nom + suffixe, marge, y + dp(32f), pNom)
-            val genre = if (r.filtre) context.getString(R.string.re_filtre) else when (JournalAppels.genre(r.type)) { 0 -> context.getString(R.string.re_manque); 1 -> context.getString(R.string.re_entrant); else -> context.getString(R.string.re_sortant) }
-            c.drawText(info?.invoke(r) ?: ("$genre  ·  ${JournalAppels.moment(context, r.date)}" + (if (r.bloque) "  ·  " + context.getString(R.string.re_bloque) else "")), marge, y + dp(54f), pInfo)
+            if (i == pressed && pressVisible) c.drawRect(0f, y, width.toFloat(), y + rowHeight, pressPaint)
+            val missed = CallHistory.kind(r.type) == 0
+            namePaint.color = if (missed) Palette.ACCENT else Palette.TEXT
+            // Capitals follow the DISPLAY option, like CONTACTS and the card.
+            val name = r.name?.let { PhonePrefs.displayName(context, it) } ?: ContactBook.formatNumber(context, r.number).ifEmpty { context.getString(R.string.numero_masque).uppercase() }
+            val suffix = if (r.count > 1) "  (${r.count})" else ""
+            Marquee.draw(c, this, name + suffix, namePaint, margin, y + dp(32f), width - 2 * margin)
+            val kind = if (r.filtered) context.getString(R.string.re_filtre) else when (CallHistory.kind(r.type)) { 0 -> context.getString(R.string.re_manque); 1 -> context.getString(R.string.re_entrant); else -> context.getString(R.string.re_sortant) }
+            c.drawText(info?.invoke(r) ?: ("$kind  ·  ${CallHistory.timeLabel(context, r.date)}" + (if (r.blocked) "  ·  " + context.getString(R.string.re_bloque) else "") + (if (telemarketing(r)) "  ·  " + context.getString(R.string.ap_telemarketing) else "")), margin, y + dp(54f), infoPaint)
             i++
         }
         c.restore()
     }
 
     override fun computeScroll() {
-        if (defileur.computeScrollOffset()) { defil = defileur.currY.toFloat(); invalidate() }
+        if (scroller.computeScrollOffset()) { scroll = scroller.currY.toFloat(); invalidate() }
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        // En-tête : « ‹ RÉCENTS » (panneau par-dessus) ou le lien à droite.
-        if (e.actionMasked == MotionEvent.ACTION_DOWN) downEntete = when {
-            retour != null && e.y < dp(140f) && e.y > dp(70f) && e.x < width / 2f -> 2
-            lien != null && e.y < haut && e.y > haut - dp(56f) && e.x > width / 2f -> 1
-            lienGauche != null && e.y < haut && e.y > haut - dp(56f) && e.x < width / 2f -> 3
+        // Header: "< RECENTS" (panel on top) or the link at the right.
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) downHeader = when {
+            backLabel != null && e.y < dp(140f) && e.y > dp(70f) && e.x < width / 2f -> 2
+            link != null && e.y < top && e.y > top - dp(56f) && e.x > width / 2f -> 1
+            leftLink != null && e.y < top && e.y > top - dp(56f) && e.x < width / 2f -> 3
             else -> 0
         }
-        if (downEntete != 0) {
+        if (downHeader != 0) {
             if (e.actionMasked == MotionEvent.ACTION_UP) {
                 performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK)
-                when (downEntete) { 2 -> surRetour(); 3 -> surLienGauche(); else -> surLien() }
+                when (downHeader) { 2 -> onBack(); 3 -> onLeftLink(); else -> onLink() }
             }
             return true
         }
-        if (retour != null && e.y < haut - dp(10f) && e.actionMasked == MotionEvent.ACTION_DOWN) return true   // panneau : rien ne passe dessous
-        if (e.y < haut - dp(40f) && e.actionMasked == MotionEvent.ACTION_DOWN) return false   // la rangée d'onglets au-dessus
+        if (backLabel != null && e.y < top - dp(10f) && e.actionMasked == MotionEvent.ACTION_DOWN) return true   // panel: nothing passes through underneath
+        if (e.y < top - dp(40f) && e.actionMasked == MotionEvent.ACTION_DOWN) return false   // the tab row above
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                defileur.forceFinished(true)
-                suivi?.recycle(); suivi = VelocityTracker.obtain().also { it.addMovement(e) }
-                yAvant = e.y; yDepart = e.y; glisse = false
-                appuye = if (vide == null) ((e.y - haut + defil) / hLigne).toInt().takeIf { e.y >= haut && it in recents.indices } ?: -1 else -1
-                longFait = false; appuiVisible = false
-                if (appuye >= 0) {
-                    postDelayed(montrerAppui, ViewConfiguration.getTapTimeout().toLong())
-                    postDelayed(long, ViewConfiguration.getLongPressTimeout().toLong())
+                scroller.forceFinished(true)
+                tracker?.recycle(); tracker = VelocityTracker.obtain().also { it.addMovement(e) }
+                lastY = e.y; startY = e.y; dragging = false
+                pressed = if (empty == null) ((e.y - top + scroll) / rowHeight).toInt().takeIf { e.y >= top && it in recents.indices } ?: -1 else -1
+                longDone = false; pressVisible = false
+                if (pressed >= 0) {
+                    postDelayed(showPress, ViewConfiguration.getTapTimeout().toLong())
+                    postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
                 }
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
-                suivi?.addMovement(e)
-                if (!glisse && abs(e.y - yDepart) > seuil) { glisse = true; appuye = -1; appuiVisible = false; removeCallbacks(long); removeCallbacks(montrerAppui) }
-                if (glisse) { defil = (defil - (e.y - yAvant)).coerceIn(0f, max()); invalidate() }
-                yAvant = e.y
+                tracker?.addMovement(e)
+                if (!dragging && abs(e.y - startY) > slop) { dragging = true; pressed = -1; pressVisible = false; removeCallbacks(longPress); removeCallbacks(showPress) }
+                if (dragging) { scroll = (scroll - (e.y - lastY)).coerceIn(0f, maxScroll()); invalidate() }
+                lastY = e.y
             }
             MotionEvent.ACTION_UP -> {
-                removeCallbacks(long); removeCallbacks(montrerAppui)
-                if (longFait) { longFait = false }
-                else if (glisse) {
-                    suivi?.apply { addMovement(e); computeCurrentVelocity(1000) }
-                    defileur.fling(0, defil.toInt(), 0, -(suivi?.yVelocity ?: 0f).toInt(), 0, 0, 0, max().toInt())
+                removeCallbacks(longPress); removeCallbacks(showPress)
+                if (longDone) { longDone = false }
+                else if (dragging) {
+                    tracker?.apply { addMovement(e); computeCurrentVelocity(1000) }
+                    scroller.fling(0, scroll.toInt(), 0, -(tracker?.yVelocity ?: 0f).toInt(), 0, 0, 0, maxScroll().toInt())
                     postInvalidateOnAnimation()
-                } else if (vide != null) toucherVide()
-                else recents.getOrNull(appuye)?.let { performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK); toucher(it) }
-                appuye = -1; suivi?.recycle(); suivi = null; invalidate()
+                } else if (empty != null) onEmptyTap()
+                else recents.getOrNull(pressed)?.let { performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK); onTap(it) }
+                pressed = -1; tracker?.recycle(); tracker = null; invalidate()
             }
-            MotionEvent.ACTION_CANCEL -> { removeCallbacks(long); removeCallbacks(montrerAppui); appuiVisible = false; appuye = -1; suivi?.recycle(); suivi = null; invalidate() }
+            MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); removeCallbacks(showPress); pressVisible = false; pressed = -1; tracker?.recycle(); tracker = null; invalidate() }
         }
         return true
     }

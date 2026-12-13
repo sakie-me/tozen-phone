@@ -24,206 +24,227 @@ import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import app.sakixi.Couleurs
+import app.sakixi.Palette
 import android.window.OnBackInvokedDispatcher
-import app.sakixi.COURBE
+import app.sakixi.EASE_OUT
+
+/** Role requests already shown in this process (survives theme recreations, resets on the next launch). */
+private var rolesRequested = false
 
 /**
- * SAKIΞ Téléphone, étape 1 : contacts (roue à lettres) et fiche avec appel.
- * Pendant l'appel, c'est encore l'appli téléphone par défaut (Fossify) qui affiche l'écran d'appel ;
- * les étapes suivantes le reprendront (voir LISEZ-MOI.md du projet).
+ * Tozen Phone main screen: contacts (letter wheel), contact card with call, recents, dialpad, options.
+ * Also the default phone app (dialer role) and call screener; the in-call screen is CallActivity.
  */
 class TelephoneActivity : Activity() {
-    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.sakixi.TexteSysteme.contexte(base))
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.sakixi.FontScale.wrap(base))
 
-    private lateinit var liste: ListeContacts
-    private lateinit var fiche: FicheContact
-    private lateinit var editeur: EditeurContact
-    private lateinit var options: PanneauOptions
-    private lateinit var clavier: Clavier
-    private lateinit var onglets: Onglets
-    private lateinit var recents: ListeRecents
-    private lateinit var bloques: ListeRecents
-    private lateinit var menu: Menu
-    private lateinit var recherche: LinearLayout
-    private lateinit var champ: EditText
-    private lateinit var resultats: LinearLayout
+    private lateinit var list: ContactList
+    private lateinit var card: ContactCard
+    private lateinit var editor: ContactEditor
+    private lateinit var options: OptionsPanel
+    private lateinit var dialpad: Dialpad
+    private lateinit var tabBar: TabBar
+    private lateinit var recents: RecentsList
+    private lateinit var blocked: RecentsList
+    private lateinit var menu: ActionMenu
+    private lateinit var search: LinearLayout
+    private lateinit var field: EditText
+    private lateinit var results: LinearLayout
     private lateinit var mono: Typeface
-    private var tous: List<Contact> = emptyList()
-    private var trouves: List<Contact> = emptyList()
-    private var clavierVu = false
+    private var allContacts: List<Contact> = emptyList()
+    private var found: List<Contact> = emptyList()
+    private var keyboardShown = false
     private fun dp(v: Float) = (v * resources.displayMetrics.density).toInt()
 
-    override fun onCreate(etat: Bundle?) {
-        super.onCreate(etat)
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        app.sakixi.Palette.applyToWindow(this)   // window background and system bars follow the theme
+        app.sakixi.ThemeSync.track(this)   // remembers this screen's theme (see Palette.isStale)
         mono = Typeface.createFromAsset(assets, "mono.ttf")
-        val monoLeger = Typeface.createFromAsset(assets, "mono-light.ttf")
-        liste = ListeContacts(this, mono) { ouvrirFiche(it) }
-        fiche = FicheContact(this, mono, monoLeger, retour = { fermerFiche() }, appeler = { appeler(it) }, ecrire = { ecrire(it) },
-            ouvrirLigne = { (id, type), paquet ->
-                // Droit dans l'appli (sans la question "ouvrir avec…").
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(
-                    android.content.ContentUris.withAppendedId(android.provider.ContactsContract.Data.CONTENT_URI, id), type).setPackage(paquet)) }
+        val monoLight = Typeface.createFromAsset(assets, "mono-light.ttf")
+        list = ContactList(this, mono) { openCard(it) }
+        card = ContactCard(this, mono, monoLight, onBack = { closeCard() }, onCall = { call(it) }, onMessage = { message(it) },
+            onOpenAppLine = { (id, type), pkg ->
+                // Straight into the app (no "open with..." question).
+                // Variant of the app under another name (Threema Libre...): without forcing the name.
+                val i = Intent(Intent.ACTION_VIEW).setDataAndType(
+                    android.content.ContentUris.withAppendedId(android.provider.ContactsContract.Data.CONTENT_URI, id), type)
+                runCatching { startActivity(Intent(i).setPackage(pkg)) }.onFailure { runCatching { startActivity(i) } }
             })
-        fiche.visibility = View.GONE
-        fiche.modifier = { fiche.contact?.let { modifierContact(it.id) } }
-        fiche.ouvrirReseau = { r ->
-            val lien = Reseaux.lien(r.service, r.valeur)
-            val ouvert = lien != null && runCatching {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lien)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
-            }.getOrDefault(false)
-            // Pas d'adresse de profil (Discord, VRChat…) : le pseudo est copié, prêt à coller dans l'appli.
-            if (!ouvert) {
+        card.visibility = View.GONE
+        card.onEdit = { card.contact?.let { editContact(it.id) } }
+        // SHOW ON MAP: the user's default maps app, with the address as the query.
+        card.onOpenAddress = { a ->
+            val ok = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(a.text)))) }.isSuccess
+            if (!ok) android.widget.Toast.makeText(this, getString(R.string.fc_pas_de_carte), android.widget.Toast.LENGTH_SHORT).show()
+        }
+        card.onOpenLink = { r ->
+            val url = SocialLinks.url(r.service, r.value)
+            // The link goes straight to the service's app if present: Android may otherwise hand it to the browser
+            // (seen with Discord, whose discord.com links are not always recognized as its own).
+            val view = url?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            val opened = view != null && (SocialLinks.pkg(this, r.service)?.let { p -> runCatching { startActivity(Intent(view).setPackage(p)) }.isSuccess } == true
+                || runCatching { startActivity(view) }.isSuccess)
+            // No profile URL (Discord or VRChat username...): the username is copied, and the app opens if installed.
+            if (!opened) {
                 getSystemService(android.content.ClipboardManager::class.java)
-                    .setPrimaryClip(android.content.ClipData.newPlainText(r.service, r.valeur))
-                android.widget.Toast.makeText(this, getString(R.string.ta_copie, r.service), android.widget.Toast.LENGTH_SHORT).show()
+                    .setPrimaryClip(android.content.ClipData.newPlainText(r.service, r.value))
+                val appIntent = SocialLinks.appIntent(this, r.service)
+                val launched = appIntent != null && runCatching { startActivity(appIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+                android.widget.Toast.makeText(this, if (launched) getString(R.string.ta_copie_colle, ContactBook.displayService(r.service))
+                    else getString(R.string.ta_copie, r.service), android.widget.Toast.LENGTH_LONG).show()
             }
         }
-        fiche.basculerFavori = {
-            fiche.contact?.let { ct ->
+        card.onToggleStar = {
+            card.contact?.let { ct ->
                 if (checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED)
                     requestPermissions(arrayOf(Manifest.permission.WRITE_CONTACTS), 3)
-                else if (Repertoire.etoiler(this, ct.id, !fiche.favori)) {
-                    fiche.favori = !fiche.favori
-                    Thread { val l = Repertoire.contacts(this); runOnUiThread { tous = l; liste.contacts = l } }.start()
+                else if (ContactBook.setStarred(this, ct.id, !card.isStarred)) {
+                    card.isStarred = !card.isStarred
+                    Thread { val l = ContactBook.contacts(this); runOnUiThread { allContacts = l; list.contacts = l } }.start()
                 }
             }
         }
-        liste.ouvrirRecherche = { ouvrirRecherche() }
-        clavier = Clavier(this, mono, monoLeger, appeler = { appeler(it) }, messagerie = {
-            // "voicemail:" : Android compose le numéro de messagerie de l'opérateur, quel qu'il soit.
-            appelerUri(Uri.fromParts("voicemail", "", null))
+        list.onOpenSearch = { openSearch() }
+        dialpad = Dialpad(this, mono, monoLight, onCall = { call(it) }, onVoicemail = {
+            // "voicemail:" : Android dials the carrier's voicemail number, whatever it is.
+            callUri(Uri.fromParts("voicemail", "", null))
         })
-        clavier.visibility = View.GONE
-        recents = ListeRecents(this, mono, monoLeger) { r ->
-            val c = JournalAppels.chercher(this, r.numero).second?.let { Repertoire.contact(this, it) }
-            if (c != null) { ouvrirFiche(c); fiche.origine = getString(R.string.tab_recents) }
-            else { clavier.numero = r.numero; onglets.poser(1); montrer(1) }   // inconnu : le numéro prêt dans le clavier
+        dialpad.visibility = View.GONE
+        recents = RecentsList(this, mono, monoLight) { r ->
+            val c = CallHistory.lookup(this, r.number).second?.let { ContactBook.contact(this, it) }
+            if (c != null) { openCard(c); card.origin = getString(R.string.tab_recents) }
+            else { dialpad.number = r.number; tabBar.select(1); showTab(1) }   // unknown: number ready in the dialpad
         }
         recents.visibility = View.GONE
-        menu = Menu(this, mono, monoLeger).apply { visibility = View.GONE }
-        recents.appuiLong = { menuRecent(it) }
-        recents.surLien = { ouvrirBloques() }
-        // Filtre des inconnus : l'interrupteur, à portée d'un toucher.
-        recents.surLienGauche = {
-            Filtre.changer(this, !Filtre.actif(this)); majFiltre()
-            android.widget.Toast.makeText(this, if (Filtre.actif(this)) getString(R.string.ta_filtre_on) else getString(R.string.ta_filtre_off), android.widget.Toast.LENGTH_SHORT).show()
+        menu = ActionMenu(this, mono, monoLight).apply { visibility = View.GONE }
+        recents.onLongPress = { recentMenu(it) }
+        recents.onLink = { openBlocked() }
+        // Unknown-caller filter: the switch, within reach of a tap.
+        recents.onLeftLink = {
+            CallFilter.set(this, !CallFilter.isOn(this)); updateFilter()
+            android.widget.Toast.makeText(this, if (CallFilter.isOn(this)) getString(R.string.ta_filtre_on) else getString(R.string.ta_filtre_off), android.widget.Toast.LENGTH_SHORT).show()
         }
-        majFiltre()
-        editeur = EditeurContact(this, mono, monoLeger,
-            annuler = { quitterEditeur() },
-            enregistrer = { enregistrerContact(it) },
-            supprimer = { e -> e.id?.let { id ->
-                menu.ouvrir(e.nom.ifBlank { getString(R.string.ta_ce_contact) }, getString(R.string.ta_efface), listOf(
-                    Menu.Action(getString(R.string.ta_supprimer), rouge = true) {
-                        Thread { val ok = Editeur.supprimer(this, id); runOnUiThread {
-                            if (ok) { editeur.fermer(); fiche.visibility = View.GONE; rechargerContacts() }
+        updateFilter()
+        editor = ContactEditor(this, mono, monoLight,
+            onCancel = { leaveEditor() },
+            onSave = { saveContact(it) },
+            onDelete = { e -> e.id?.let { id ->
+                menu.open(e.name.ifBlank { getString(R.string.ta_ce_contact) }, getString(R.string.ta_efface), listOf(
+                    ActionMenu.Action(getString(R.string.ta_supprimer), isDanger = true) {
+                        Thread { val ok = ContactWriter.delete(this, id); runOnUiThread {
+                            if (ok) { editor.close(); card.visibility = View.GONE; reloadContacts() }
                         } }.start()
                     },
-                    Menu.Action(getString(R.string.ta_annuler)) {},
+                    ActionMenu.Action(getString(R.string.ta_annuler)) {},
                 )) } },
-            choisirService = { choix ->
-                menu.ouvrir(getString(R.string.ta_ajouter_reseau), "", Reseaux.SERVICES.map { s -> Menu.Action(if (s == "AUTRE") getString(R.string.autre) else s) { choix(s) } })
+            pickService = { pick ->
+                menu.open(getString(R.string.ta_ajouter_reseau), "", SocialLinks.SERVICES.map { s -> ActionMenu.Action(if (s == "AUTRE") getString(R.string.autre) else s) { pick(s) } })
             })
-        liste.lien = getString(R.string.ta_nouveau)
-        liste.surLien = { nouveauContact(null) }
-        // Numéros bloqués : panneau par-dessus RÉCENTS ; un toucher ou un appui long = débloquer, copier…
-        bloques = ListeRecents(this, mono, monoLeger) { menuBloque(it) }.apply {
-            visibility = View.GONE; retour = getString(R.string.tab_recents); titre = getString(R.string.ta_bloques_titre); texteVide = getString(R.string.ta_aucun_bloque)
-            info = { r -> if (r.nom != null) Repertoire.lisible(this@TelephoneActivity, r.numero).ifEmpty { r.numero } else getString(R.string.re_bloque) }
-            surRetour = { fermerBloques() }
+        list.link = getString(R.string.ta_nouveau)
+        list.onLink = { newContact(null) }
+        // Blocked numbers: panel over RECENTS; a tap or long press = unblock, copy...
+        blocked = RecentsList(this, mono, monoLight) { blockedMenu(it) }.apply {
+            visibility = View.GONE; backLabel = getString(R.string.tab_recents); title = getString(R.string.ta_bloques_titre); emptyText = getString(R.string.ta_aucun_bloque)
+            info = { r -> if (r.name != null) ContactBook.formatNumber(this@TelephoneActivity, r.number).ifEmpty { r.number } else getString(R.string.re_bloque) }
+            onBack = { closeBlocked() }
         }
-        bloques.appuiLong = { menuBloque(it) }
-        onglets = Onglets(this, mono, listOf(getString(R.string.tab_contacts), getString(R.string.tab_clavier), getString(R.string.tab_recents))) { montrer(it) }
-        options = PanneauOptions(this, mono, monoLeger) { options.fermer() }
-        options.filtreChange = { majFiltre() }
-        options.affichageChange = { liste.invalidate(); recents.invalidate(); bloques.invalidate() }
-        onglets.ouvrirOptions = { fermerRecherche(); options.ouvrir() }
-        onglets.ouvrirAppel = { startActivity(Intent(this, AppelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        setContentView(FrameLayout(this).also { racine ->
-            racine.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
-                override fun onPreDraw(): Boolean {   // une seule fois, une fois toutes les couches posées
-                    racine.viewTreeObserver.removeOnPreDrawListener(this)
-                    app.sakixi.masquerLeCouvert(racine, listOf(recherche, bloques, fiche, editeur, options, menu))
+        blocked.onLongPress = { blockedMenu(it) }
+        tabBar = TabBar(this, mono, listOf(getString(R.string.tab_contacts), getString(R.string.tab_clavier), getString(R.string.tab_recents))) { showTab(it) }
+        options = OptionsPanel(this, mono, monoLight) { options.close() }
+        options.onFilterChange = { updateFilter() }
+        options.onDisplayChange = { list.invalidate(); recents.invalidate(); blocked.invalidate() }
+        tabBar.onOpenOptions = { closeSearch(); options.open() }
+        // Options reopened at the same spot after a theme change, or if Android rebuilt the screen.
+        val optionsY = if (app.sakixi.ThemeOptions.reopenAt >= 0) app.sakixi.ThemeOptions.reopenAt else state?.getInt("options_y", -1) ?: -1
+        app.sakixi.ThemeOptions.reopenAt = -1
+        if (optionsY >= 0) options.open(optionsY, instant = true)
+        app.sakixi.ThemeOptions.offerIfNeeded(this, mono, monoLight)
+        tabBar.onOpenCall = { startActivity(Intent(this, CallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        setContentView(FrameLayout(this).also { root ->
+            root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {   // once, after all layers are in place
+                    root.viewTreeObserver.removeOnPreDrawListener(this)
+                    app.sakixi.hideCovered(root, listOf(search, blocked, card, editor, options, menu))
                     return true
                 }
             })
         }.apply {
-            addView(liste, FrameLayout.LayoutParams(-1, -1))
-            addView(clavier, FrameLayout.LayoutParams(-1, -1))
+            addView(list, FrameLayout.LayoutParams(-1, -1))
+            addView(dialpad, FrameLayout.LayoutParams(-1, -1))
             addView(recents, FrameLayout.LayoutParams(-1, -1))
-            addView(onglets, FrameLayout.LayoutParams(-1, -1))
-            addView(construireRecherche(), FrameLayout.LayoutParams(-1, -1))
-            addView(bloques, FrameLayout.LayoutParams(-1, -1))
-            addView(fiche, FrameLayout.LayoutParams(-1, -1))
-            addView(editeur, FrameLayout.LayoutParams(-1, -1))
+            addView(tabBar, FrameLayout.LayoutParams(-1, -1))
+            addView(buildSearch(), FrameLayout.LayoutParams(-1, -1))
+            addView(blocked, FrameLayout.LayoutParams(-1, -1))
+            addView(card, FrameLayout.LayoutParams(-1, -1))
+            addView(editor, FrameLayout.LayoutParams(-1, -1))
             addView(options, FrameLayout.LayoutParams(-1, -1))
             addView(menu, FrameLayout.LayoutParams(-1, -1))
         })
-        venueDeSakixi(); ouvrirDemande(intent)
+        checkLaunchedFromLauncher(); handleRequest(intent)
         window.insetsController?.hide(WindowInsets.Type.statusBars())
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
-            if (menu.ouvert) menu.fermer()
-            else if (editeur.ouvert) quitterEditeur()
-            else if (options.ouvert) options.fermer()
-            else if (fiche.visibility == View.VISIBLE) fermerFiche()
-            else if (bloques.visibility == View.VISIBLE) fermerBloques()
-            else if (recherche.visibility == View.VISIBLE) fermerRecherche()
-            // Arrivée sur le clavier depuis les récents : le retour y ramène, il ne quitte pas l'appli.
-            else if (historique.isNotEmpty()) { val i = historique.removeLast(); onglets.poser(i); montrer(i, retour = true) }
-            // Au bout : le retour ne quitte JAMAIS vers l'accueil d'Android (on y va en glissant depuis le bas).
-            // Seule exception : ouverte par une autre appli (lien "tel:"), on rend la main à cette appli.
-            else if (ouverteParAutreAppli) { ouverteParAutreAppli = false; finish() }
+            if (menu.isOpen) menu.close()
+            else if (editor.isOpen) leaveEditor()
+            else if (options.isOpen) options.close()
+            else if (card.visibility == View.VISIBLE) closeCard()
+            else if (blocked.visibility == View.VISIBLE) closeBlocked()
+            else if (search.visibility == View.VISIBLE) closeSearch()
+            // Arrived on the dialpad from recents: back returns there instead of leaving the app.
+            else if (tabHistory.isNotEmpty()) { val i = tabHistory.removeLast(); tabBar.select(i); showTab(i, isBack = true) }
+            // At the end: back NEVER leaves to Android's home (that is a swipe from the bottom).
+            // Only exception: opened by another app (a "tel:" link), then control goes back to that app.
+            else if (openedByOtherApp) { openedByOtherApp = false; finish() }
         }
     }
 
-    private val autorisations = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.POST_NOTIFICATIONS)
-    private fun aLesContacts() = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+    private val permissions = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.POST_NOTIFICATIONS)
+    private fun hasContacts() = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
-    // ---- Appel en cours : l'onglet rouge "APPEL 01:23", remis à jour chaque seconde
-    private val majAppel = { majOngletAppel() }
-    private val ticAppel = object : Runnable { override fun run() { majOngletAppel(); onglets.postDelayed(this, 1000) } }
-    private fun majOngletAppel() {
-        val c = Appels.principalAppel?.takeIf { it.state != android.telecom.Call.STATE_DISCONNECTED }
-        onglets.appel = c?.let { a ->
+    // ---- Ongoing call: the red "CALL 01:23" tab, refreshed every second
+    private val callListener = { updateCallTab() }
+    private val callTick = object : Runnable { override fun run() { updateCallTab(); tabBar.postDelayed(this, 1000) } }
+    private fun updateCallTab() {
+        val c = Calls.mainCall?.takeIf { it.state != android.telecom.Call.STATE_DISCONNECTED }
+        tabBar.callLabel = c?.let { a ->
             if (a.state == android.telecom.Call.STATE_RINGING) getString(R.string.ap_entrant)
-            else Appels.debuts[a]?.let { val t = (System.currentTimeMillis() - it) / 1000; getString(R.string.ta_appel_chrono, t / 60, t % 60) } ?: getString(R.string.ap_appel_pp)
+            else Calls.startTimes[a]?.let { val t = (System.currentTimeMillis() - it) / 1000; getString(R.string.ta_appel_chrono, t / 60, t % 60) } ?: getString(R.string.ap_appel_pp)
         }
     }
-    override fun onStart() { super.onStart(); Appels.ecouter(majAppel); onglets.post(ticAppel) }
-    override fun onStop() { options.garder(); Appels.oublier(majAppel); onglets.removeCallbacks(ticAppel); super.onStop() }
+    override fun onStart() { super.onStart(); Calls.listen(callListener); tabBar.post(callTick) }
+    override fun onStop() { options.save(); Calls.unlisten(callListener); tabBar.removeCallbacks(callTick); super.onStop() }
 
-    private fun majFiltre() {
-        val oui = Filtre.actif(this)
-        recents.lienGauche = if (oui) getString(R.string.ta_inconnus_filtres) else getString(R.string.ta_filtre_non)
-        recents.lienGaucheAllume = oui
+    private fun updateFilter() {
+        val on = CallFilter.isOn(this)
+        recents.leftLink = if (on) getString(R.string.ta_inconnus_filtres) else getString(R.string.ta_filtre_non)
+        recents.leftLinkLit = on
     }
 
-    /** Le journal d'appels (accès accordé d'office à l'appli téléphone par défaut). */
-    private fun lireRecents() {
+    /** The call log (access granted automatically to the default phone app). */
+    private fun loadRecents() {
         if (checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
-            recents.vide = getString(R.string.ta_autoriser_journal)
-            recents.toucherVide = { requestPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), 2) }
+            recents.empty = getString(R.string.ta_autoriser_journal)
+            recents.onEmptyTap = { requestPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), 2) }
             return
         }
-        recents.vide = null
-        JournalAppels.dernier?.let { if (recents.recents !== it) recents.recents = it }    // aussitôt, depuis la mémoire
+        recents.empty = null
+        CallHistory.lastRead?.let { if (recents.recents !== it) recents.recents = it }    // immediately, from memory
         Thread {
-            val l = JournalAppels.lire(this); JournalAppels.dernier = l
-            val b = JournalAppels.bloques(this)
+            val l = CallHistory.read(this); CallHistory.lastRead = l
+            val b = CallHistory.blockedCalls(this)
             runOnUiThread {
                 recents.recents = l
-                recents.lien = if (b.isEmpty()) null else getString(R.string.ta_bloques_lien, b.size)
-                if (bloques.visibility == View.VISIBLE) bloques.recents = b
+                recents.link = if (b.isEmpty()) null else getString(R.string.ta_bloques_lien, b.size)
+                if (blocked.visibility == View.VISIBLE) blocked.recents = b
             }
         }.start()
-        if (recents.visibility == View.VISIBLE) appelsManquesVus()
+        if (recents.visibility == View.VISIBLE) markMissedCallsSeen()
     }
 
-    /** Les récents sont sous les yeux : les appels manqués sont vus, leur notification s'efface (rôle d'appli par défaut). */
-    private fun appelsManquesVus() {
+    /** Recents are on screen: missed calls count as seen and their notification is cleared (default-app role). */
+    private fun markMissedCallsSeen() {
         runCatching { getSystemService(android.telecom.TelecomManager::class.java)?.cancelMissedCallsNotification() }
-        Filtre.effacer(this)
+        CallFilter.clearNotification(this)
         Thread {
             runCatching {
                 contentResolver.update(android.provider.CallLog.Calls.CONTENT_URI,
@@ -233,169 +254,209 @@ class TelephoneActivity : Activity() {
         }.start()
     }
 
+    override fun onDestroy() { app.sakixi.ThemeOptions.forgetDialog(this); app.sakixi.ThemeSync.forget(this); super.onDestroy() }
+
+    override fun onSaveInstanceState(b: Bundle) {
+        super.onSaveInstanceState(b)
+        if (::options.isInitialized && options.isOpen) b.putInt("options_y", options.position)
+    }
+
     override fun onResume() {
         super.onResume()
-        lireRecents()          // préchargé dès l'ouverture : l'onglet RÉCENTS est prêt avant qu'on le touche
-        if (!aLesContacts()) {
-            liste.vide = getString(R.string.ta_autoriser_contacts)
-            liste.toucherVide = {
+        // Theme changed (here or in the other app): the screen is rebuilt with the new palette.
+        if (app.sakixi.Palette.isStale(this)) { recreate(); return }
+        // First the roles (default phone app, then call screening), the contacts prompt comes on the next resume.
+        if (requestRoles()) return
+        loadRecents()          // preloaded at launch: the RECENTS tab is ready before it is touched
+        if (!hasContacts()) {
+            list.empty = getString(R.string.ta_autoriser_contacts)
+            list.onEmptyTap = {
                 if (shouldShowRequestPermissionRationale(Manifest.permission.READ_CONTACTS) ||
                     !getSharedPreferences("tel", MODE_PRIVATE).getBoolean("demande", false)) {
                     getSharedPreferences("tel", MODE_PRIVATE).edit().putBoolean("demande", true).apply()
-                    requestPermissions(autorisations, 1)
+                    requestPermissions(permissions, 1)
                 } else startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
             }
-            if (!getSharedPreferences("tel", MODE_PRIVATE).getBoolean("demande", false)) liste.toucherVide()
+            if (!getSharedPreferences("tel", MODE_PRIVATE).getBoolean("demande", false)) list.onEmptyTap()
             return
         }
         Thread {
-            val l = Repertoire.contacts(this)
-            runOnUiThread { tous = l; liste.vide = if (l.isEmpty()) getString(R.string.ta_aucun_contact) else null; liste.contacts = l }
+            val l = ContactBook.contacts(this)
+            runOnUiThread { allContacts = l; list.empty = if (l.isEmpty()) getString(R.string.ta_aucun_contact) else null; list.contacts = l }
         }.start()
     }
 
-    // ---- Gestion des contacts, dans SAKIΞ (pas d'appli tierce pour ça)
-    private fun peutEcrireContacts(): Boolean {
+    /**
+     * Asks Android to make Tozen Phone the default phone app, then the call screener.
+     * Once per launch at most: Android itself stops showing its dialog after repeated refusals.
+     * Returns true when a request window was opened.
+     */
+    private fun requestRoles(): Boolean {
+        if (rolesRequested) return false
+        rolesRequested = true
+        val rm = getSystemService(android.app.role.RoleManager::class.java) ?: return false
+        val role = when {
+            !rm.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER) -> android.app.role.RoleManager.ROLE_DIALER
+            !rm.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING) -> android.app.role.RoleManager.ROLE_CALL_SCREENING
+            else -> return false
+        }
+        @Suppress("DEPRECATION")
+        return runCatching { startActivityForResult(rm.createRequestRoleIntent(role), if (role == android.app.role.RoleManager.ROLE_DIALER) 7 else 8) }.isSuccess
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        // Default phone app granted: chain straight to call screening.
+        if (requestCode == 7) {
+            val rm = getSystemService(android.app.role.RoleManager::class.java)
+            if (rm != null && rm.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER) &&
+                !rm.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING))
+                @Suppress("DEPRECATION") runCatching { startActivityForResult(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_SCREENING), 8) }
+        }
+    }
+
+    // ---- Contact management, inside the app (no third-party app for it)
+    private fun canWriteContacts(): Boolean {
         if (checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED) return true
         requestPermissions(arrayOf(Manifest.permission.WRITE_CONTACTS), 3); return false
     }
-    private fun modifierContact(id: Long) {
-        if (!peutEcrireContacts()) return
-        Thread { val e = Editeur.lire(this, id); runOnUiThread { if (e != null) editeur.ouvrir(e) } }.start()
+    private fun editContact(id: Long) {
+        if (!canWriteContacts()) return
+        Thread { val e = ContactWriter.read(this, id); runOnUiThread { if (e != null) editor.open(e) } }.start()
     }
-    private fun nouveauContact(numero: String?) {
-        if (!peutEcrireContacts()) return
-        editeur.ouvrir(Edition(null, null, null, "",
-            mutableListOf(NumEd(null, numero.orEmpty(), android.provider.ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE))))
+    private fun newContact(number: String?) {
+        if (!canWriteContacts()) return
+        editor.open(ContactEdit(null, null, null, "",
+            mutableListOf(NumberEdit(null, number.orEmpty(), android.provider.ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE))))
     }
-    /** Annuler / geste retour : si des changements ne sont pas enregistrés, on demande. */
-    private fun quitterEditeur() {
-        if (!editeur.modifie) { editeur.fermer(); return }
-        menu.ouvrir(getString(R.string.ta_pas_enregistre), getString(R.string.ta_perdus), listOf(
-            Menu.Action(getString(R.string.ta_abandonner), rouge = true) { editeur.fermer() },
-            Menu.Action(getString(R.string.ta_continuer)) {},
+    /** Cancel / back gesture: if changes are unsaved, ask first. */
+    private fun leaveEditor() {
+        if (!editor.isModified) { editor.close(); return }
+        menu.open(getString(R.string.ta_pas_enregistre), getString(R.string.ta_perdus), listOf(
+            ActionMenu.Action(getString(R.string.ta_abandonner), isDanger = true) { editor.close() },
+            ActionMenu.Action(getString(R.string.ta_continuer)) {},
         ))
     }
-    private fun enregistrerContact(e: Edition) {
-        if (e.nom.isBlank() && e.numeros.all { it.numero.isBlank() }) { editeur.fermer(); return }
-        val avant = if (e.id == null) null else Editeur.lire(this, e.id)
+    private fun saveContact(e: ContactEdit) {
+        if (e.name.isBlank() && e.numbers.all { it.number.isBlank() }) { editor.close(); return }
+        val before = if (e.id == null) null else ContactWriter.read(this, e.id)
         Thread {
-            val id = Editeur.enregistrer(this, e, avant)
-            val c = id?.let { Repertoire.contact(this, it) }
+            val id = ContactWriter.save(this, e, before)
+            val c = id?.let { ContactBook.contact(this, it) }
             runOnUiThread {
-                editeur.fermer()
-                rechargerContacts()
-                if (c != null) { val o = if (fiche.visibility == View.VISIBLE) fiche.origine else getString(R.string.tab_contacts); ouvrirFiche(c, anime = fiche.visibility != View.VISIBLE); fiche.origine = o }
+                editor.close()
+                reloadContacts()
+                if (c != null) { val o = if (card.visibility == View.VISIBLE) card.origin else getString(R.string.tab_contacts); openCard(c, animate = card.visibility != View.VISIBLE); card.origin = o }
             }
         }.start()
     }
-    private fun rechargerContacts() {
-        Thread { val l = Repertoire.contacts(this); runOnUiThread { tous = l; liste.vide = if (l.isEmpty()) getString(R.string.ta_aucun_contact) else null; liste.contacts = l } }.start()
+    private fun reloadContacts() {
+        Thread { val l = ContactBook.contacts(this); runOnUiThread { allContacts = l; list.empty = if (l.isEmpty()) getString(R.string.ta_aucun_contact) else null; list.contacts = l } }.start()
     }
 
-    private fun ouvrirBloques() {
-        Thread { val b = JournalAppels.bloques(this); runOnUiThread { bloques.recents = b } }.start()
-        bloques.visibility = View.VISIBLE
+    private fun openBlocked() {
+        Thread { val b = CallHistory.blockedCalls(this); runOnUiThread { blocked.recents = b } }.start()
+        blocked.visibility = View.VISIBLE
     }
-    private fun fermerBloques() { bloques.visibility = View.GONE }
+    private fun closeBlocked() { blocked.visibility = View.GONE }
 
-    /** Un numéro bloqué touché : le débloquer (et quelques actions utiles). */
-    private fun menuBloque(r: Recent) {
-        val n = r.numero
-        val lisible = Repertoire.lisible(this, n).ifEmpty { n }
-        menu.ouvrir(r.nom ?: lisible, if (r.nom != null) lisible else getString(R.string.re_bloque), listOf(
-            Menu.Action(getString(R.string.ta_debloquer)) {
+    /** A blocked number was tapped: unblock it (and a few useful actions). */
+    private fun blockedMenu(r: Recent) {
+        val n = r.number
+        val readable = ContactBook.formatNumber(this, n).ifEmpty { n }
+        menu.open(r.name ?: readable, if (r.name != null) readable else getString(R.string.re_bloque), listOf(
+            ActionMenu.Action(getString(R.string.ta_debloquer)) {
                 runCatching { android.provider.BlockedNumberContract.unblock(this, n) }
-                lireRecents()
-                Thread { val b = JournalAppels.bloques(this); runOnUiThread { bloques.recents = b } }.start()
+                loadRecents()
+                Thread { val b = CallHistory.blockedCalls(this); runOnUiThread { blocked.recents = b } }.start()
             },
-            Menu.Action(getString(R.string.ta_copier)) {
+            ActionMenu.Action(getString(R.string.ta_copier)) {
                 getSystemService(android.content.ClipboardManager::class.java)
                     .setPrimaryClip(android.content.ClipData.newPlainText("numéro", n))
             },
         ))
     }
 
-    /** Appui long sur un appel récent : les actions sur ce numéro. */
-    private fun menuRecent(r: Recent) {
-        val n = r.numero
-        val lisible = Repertoire.lisible(this, n).ifEmpty { n }
-        if (n.isBlank()) return                              // numéro masqué : rien à faire
-        val bloque = runCatching { android.provider.BlockedNumberContract.isBlocked(this, n) }.getOrDefault(false)
-        val l = mutableListOf<Menu.Action>()
-        l += if (bloque) Menu.Action(getString(R.string.ta_debloquer)) {
+    /** Long press on a recent call: actions on that number. */
+    private fun recentMenu(r: Recent) {
+        val n = r.number
+        val readable = ContactBook.formatNumber(this, n).ifEmpty { n }
+        if (n.isBlank()) return                              // hidden number: nothing to do
+        val isBlocked = runCatching { android.provider.BlockedNumberContract.isBlocked(this, n) }.getOrDefault(false)
+        val l = mutableListOf<ActionMenu.Action>()
+        l += if (isBlocked) ActionMenu.Action(getString(R.string.ta_debloquer)) {
             runCatching { android.provider.BlockedNumberContract.unblock(this, n) }
-            lireRecents()
-        } else Menu.Action(getString(R.string.ta_bloquer), rouge = true) {
-            // Liste de blocage d'Android : plus d'appels ni de SMS de ce numéro (réservé à l'appli téléphone par défaut).
+            loadRecents()
+        } else ActionMenu.Action(getString(R.string.ta_bloquer), isDanger = true) {
+            // Android's block list: no more calls or texts from this number (default phone app only).
             runCatching { contentResolver.insert(android.provider.BlockedNumberContract.BlockedNumbers.CONTENT_URI,
                 android.content.ContentValues().apply { put(android.provider.BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER, n) }) }
-            lireRecents()
+            loadRecents()
         }
-        if (JournalAppels.chercher(this, n).second == null) l += Menu.Action(getString(R.string.ta_ajouter_contacts)) { nouveauContact(n) }
-        l += Menu.Action(getString(R.string.ta_sms)) { ecrire(n) }
-        l += Menu.Action(getString(R.string.ta_copier)) {
+        if (CallHistory.lookup(this, n).second == null) l += ActionMenu.Action(getString(R.string.ta_ajouter_contacts)) { newContact(n) }
+        l += ActionMenu.Action(getString(R.string.ta_sms)) { message(n) }
+        l += ActionMenu.Action(getString(R.string.ta_copier)) {
             getSystemService(android.content.ClipboardManager::class.java)
                 .setPrimaryClip(android.content.ClipData.newPlainText("numéro", n))
         }
-        l += Menu.Action(getString(R.string.ta_suppr_hist)) { if (JournalAppels.supprimer(this, r)) lireRecents() }
-        menu.ouvrir(r.nom ?: lisible, if (r.nom != null) lisible else (if (bloque) getString(R.string.re_bloque) else ""), l)
+        l += ActionMenu.Action(getString(R.string.ta_suppr_hist)) { if (CallHistory.delete(this, r)) loadRecents() }
+        menu.open(r.name ?: readable, if (r.name != null) readable else (if (isBlocked) getString(R.string.re_bloque) else ""), l)
     }
 
-    /** Onglet où le geste retour doit ramener (quand on a été envoyée ailleurs par un toucher). */
-    // Historique des onglets visités : le geste retour le remonte pas à pas (règle : le retour ramène TOUJOURS
-    // au panneau d'avant ; l'appli ne se ferme que quand il n'y a plus rien derrière).
-    private val historique = ArrayDeque<Int>()
-    private var courant = 0
-    private var ouverteParAutreAppli = false
+    // Visited tabs: the back gesture pops them one by one (rule: back ALWAYS returns to the previous panel;
+    // the app only closes when nothing is left behind).
+    private val tabHistory = ArrayDeque<Int>()
+    private var currentTab = 0
+    private var openedByOtherApp = false
 
-    /** Onglet choisi : le contenu change instantanément. */
-    private fun montrer(i: Int, retour: Boolean = false) {
-        if (!retour && i != courant) {
-            historique.remove(i); historique.remove(courant)   // pas de boucles A→B→A→B : chaque onglet n'y figure qu'une fois
-            historique.addLast(courant)
+    /** Tab chosen: the content switches instantly. */
+    private fun showTab(i: Int, isBack: Boolean = false) {
+        if (!isBack && i != currentTab) {
+            tabHistory.remove(i); tabHistory.remove(currentTab)   // no A>B>A>B loops: each tab appears once
+            tabHistory.addLast(currentTab)
         }
-        courant = i
-        liste.visibility = if (i == 0) View.VISIBLE else View.GONE
-        clavier.visibility = if (i == 1) View.VISIBLE else View.GONE
+        currentTab = i
+        list.visibility = if (i == 0) View.VISIBLE else View.GONE
+        dialpad.visibility = if (i == 1) View.VISIBLE else View.GONE
         recents.visibility = if (i == 2) View.VISIBLE else View.GONE
-        if (i == 2) lireRecents()
-        if (i != 2) bloques.visibility = View.GONE
+        if (i == 2) loadRecents()
+        if (i != 2) blocked.visibility = View.GONE
     }
 
-    // ---- Fiche demandée par la recherche du lanceur : extra "contact" = identifiant du contact.
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); venueDeSakixi(); ouvrirDemande(i) }
+    // ---- Card requested by the launcher search: extra "contact" = contact id.
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); checkLaunchedFromLauncher(); handleRequest(i) }
 
-    /** Ouverte depuis le lanceur SAKIΞ : au bout de l'historique, le retour ramène à SAKIΞ (le panneau d'avant).
-     *  Ouverte depuis l'accueil d'Android : le retour au bout ne fait rien . */
-    private fun venueDeSakixi() {
-        if (referrer?.host == "app.sakixi") { ouverteParAutreAppli = true; historique.clear() }
-        else if (intent?.action == Intent.ACTION_MAIN) ouverteParAutreAppli = false
+    /** Opened from the launcher: at the end of the history, back returns to the launcher (the previous panel).
+     *  Opened from Android's home: back at the end does nothing. */
+    private fun checkLaunchedFromLauncher() {
+        if (referrer?.host == "app.tozen.launcher") { openedByOtherApp = true; tabHistory.clear() }
+        else if (intent?.action == Intent.ACTION_MAIN) openedByOtherApp = false
     }
-    private fun ouvrirDemande(i: Intent?) {
-        // "AJOUTER UN APPEL" depuis l'écran d'appel : le clavier, vide.
+    private fun handleRequest(i: Intent?) {
+        // "ADD A CALL" from the call screen: the dialpad, empty.
         if (i?.getBooleanExtra("clavier", false) == true) {
             i.removeExtra("clavier")
-            fermerRecherche(); if (fiche.visibility == View.VISIBLE) fiche.visibility = View.GONE
-            clavier.numero = ""; onglets.poser(1, anime = false); montrer(1)
+            closeSearch(); if (card.visibility == View.VISIBLE) card.visibility = View.GONE
+            dialpad.number = ""; tabBar.select(1, animate = false); showTab(1)
             return
         }
-        // Notification d'appel manqué touchée : l'historique des appels, onglet RÉCENTS.
+        // Missed-call notification tapped: call history, RECENTS tab.
         if (i?.action == Intent.ACTION_VIEW && i.type == android.provider.CallLog.Calls.CONTENT_TYPE) {
-            fermerRecherche(); if (fiche.visibility == View.VISIBLE) fiche.visibility = View.GONE
-            onglets.poser(2, anime = false); montrer(2)
+            closeSearch(); if (card.visibility == View.VISIBLE) card.visibility = View.GONE
+            tabBar.select(2, animate = false); showTab(2)
             i.action = Intent.ACTION_MAIN
             return
         }
-        // "Composer ce numéro" venu d'une autre appli (lien tel:, bouton d'un site…) : clavier, numéro prêt.
+        // "Dial this number" from another app (tel: link, a website button...): dialpad, number ready.
         if (i?.action == Intent.ACTION_DIAL || i?.action == Intent.ACTION_VIEW) {
-            fermerRecherche(); if (fiche.visibility == View.VISIBLE) fiche.visibility = View.GONE
-            onglets.poser(1, anime = false); montrer(1); historique.clear(); ouverteParAutreAppli = true   // venu d'une autre appli : le retour y repart
-            clavier.numero = i.data?.schemeSpecificPart.orEmpty()
+            closeSearch(); if (card.visibility == View.VISIBLE) card.visibility = View.GONE
+            tabBar.select(1, animate = false); showTab(1); tabHistory.clear(); openedByOtherApp = true   // came from another app: back goes there
+            dialpad.number = i.data?.schemeSpecificPart.orEmpty()
             i.action = Intent.ACTION_MAIN
             return
         }
-        // Développement : "--ez role true" ouvre la demande d'Android pour devenir l'appli téléphone par défaut.
+        // Development: "--ez role true" opens Android's request to become the default phone app.
         if (i?.getBooleanExtra("role", false) == true) {
             i.removeExtra("role")
             val rm = getSystemService(android.app.role.RoleManager::class.java)
@@ -403,146 +464,151 @@ class TelephoneActivity : Activity() {
                 startActivityForResult(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_DIALER), 7)
         }
         val id = i?.getLongExtra("contact", -1L) ?: -1L
-        if (id < 0 || !aLesContacts()) return
+        if (id < 0 || !hasContacts()) return
         i?.removeExtra("contact")
         Thread {
-            val c = Repertoire.contact(this, id) ?: return@Thread
-            runOnUiThread { fermerRecherche(); ouvrirFiche(c, anime = false) }
+            val c = ContactBook.contact(this, id) ?: return@Thread
+            runOnUiThread { closeSearch(); openCard(c, animate = false) }
         }.start()
     }
 
-    // ---- Recherche dans les contacts seulement (même style que celle du lanceur).
-    private fun construireRecherche(): View {
-        recherche = LinearLayout(this).apply {
+    // ---- Search in contacts only (same style as the launcher's).
+    private fun buildSearch(): View {
+        search = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Couleurs.FOND)
+            setBackgroundColor(Palette.BACKGROUND)
             visibility = View.GONE
             isClickable = true
             setPadding(dp(28f), dp(72f), dp(28f), 0)
             setOnApplyWindowInsetsListener { v, ins ->
                 v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight,
                     ins.getInsets(WindowInsets.Type.ime() or WindowInsets.Type.navigationBars()).bottom)
-                // Un seul geste Retour : le clavier qui se ferme referme la recherche avec lui.
-                val clavier = ins.isVisible(WindowInsets.Type.ime())
-                if (clavierVu && !clavier && visibility == View.VISIBLE) post { fermerRecherche() }
-                clavierVu = clavier
+                // A single Back gesture: the keyboard closing closes the search with it.
+                val keyboard = ins.isVisible(WindowInsets.Type.ime())
+                if (keyboardShown && !keyboard && visibility == View.VISIBLE) post { closeSearch() }
+                keyboardShown = keyboard
                 ins
             }
         }
-        val ligne = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        ligne.addView(TextView(this).apply {
-            text = "›"; typeface = mono; textSize = 22f; setTextColor(Couleurs.SELECTION); setPadding(0, 0, dp(12f), 0)
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        row.addView(TextView(this).apply {
+            text = "›"; typeface = mono; textSize = 22f; setTextColor(Palette.ACCENT); setPadding(0, 0, dp(12f), 0)
         })
-        champ = EditText(this).apply {
+        field = EditText(this).apply {
             typeface = mono; textSize = 20f; letterSpacing = 0.06f
-            setTextColor(Couleurs.BLANC); setHintTextColor(Couleurs.DISCRET); hint = getString(R.string.ta_hint)
+            setTextColor(Palette.TEXT); setHintTextColor(Palette.TEXT_MUTED); hint = getString(R.string.ta_hint)
             background = null; setPadding(0, dp(10f), 0, dp(10f)); isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_VARIATION_PERSON_NAME
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            textCursorDrawable = GradientDrawable().apply { setColor(Couleurs.SELECTION); setSize(dp(2f), dp(24f)) }
+            textCursorDrawable = GradientDrawable().apply { setColor(Palette.ACCENT); setSize(dp(2f), dp(24f)) }
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(s: Editable?) = filtrer(s.toString())
+                override fun afterTextChanged(s: Editable?) = filter(s.toString())
             })
-            setOnEditorActionListener { _, _, _ -> trouves.firstOrNull()?.let { choisir(it) }; true }
+            setOnEditorActionListener { _, _, _ -> found.firstOrNull()?.let { pick(it) }; true }
         }
-        ligne.addView(champ, LinearLayout.LayoutParams(0, -2, 1f))
-        recherche.addView(ligne)
-        recherche.addView(View(this).apply { setBackgroundColor(Couleurs.LAQUE) },
+        row.addView(field, LinearLayout.LayoutParams(0, -2, 1f))
+        search.addView(row)
+        search.addView(View(this).apply { setBackgroundColor(Palette.ACCENT_LINE) },
             LinearLayout.LayoutParams(-1, dp(1f)).apply { bottomMargin = dp(8f) })
-        resultats = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        recherche.addView(ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; addView(resultats)
+        results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        search.addView(ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; addView(results)
         }, LinearLayout.LayoutParams(-1, 0, 1f))
-        return recherche
+        return search
     }
 
-    private fun filtrer(texte: String) {
-        val t = sansAccents(texte.trim())
-        // Le début du nom ou d'un mot du nom d'abord ("mam" → Maman), puis ce qui le contient ailleurs.
-        trouves = if (t.isEmpty()) emptyList() else tous.filter { it.cle.contains(t) }
-            .sortedBy { if (it.cle.startsWith(t)) 0 else if (it.cle.contains(" $t")) 1 else 2 }
-        resultats.removeAllViews()
-        for ((i, c) in trouves.withIndex()) {
-            resultats.addView(TextView(this).apply {
-                text = c.nom.uppercase(java.util.Locale.FRENCH); typeface = mono; textSize = 18f; letterSpacing = 0.06f
-                setTextColor(if (i == 0) Couleurs.BLANC else Couleurs.GRIS)
-                isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END
+    private fun filter(typed: String) {
+        val t = stripAccents(typed.trim())
+        // Start of the name or of a word in it first ("mam" -> Maman), then matches elsewhere.
+        found = if (t.isEmpty()) emptyList() else allContacts.filter { it.key.contains(t) }
+            .sortedBy { if (it.key.startsWith(t)) 0 else if (it.key.contains(" $t")) 1 else 2 }
+        results.removeAllViews()
+        for ((i, c) in found.withIndex()) {
+            results.addView(TextView(this).apply {
+                text = c.name.uppercase(java.util.Locale.FRENCH); typeface = mono; textSize = 18f; letterSpacing = 0.06f
+                setTextColor(if (i == 0) Palette.TEXT else Palette.TEXT_SECONDARY)
+                // The first result (in white) scrolls if too long; the others stay truncated.
+                isSingleLine = true
+                if (i == 0) { ellipsize = android.text.TextUtils.TruncateAt.MARQUEE; marqueeRepeatLimit = -1; isSelected = true }
+                else ellipsize = android.text.TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER_VERTICAL
-                background = StateListDrawable().apply { addState(intArrayOf(android.R.attr.state_pressed), ColorDrawable(Couleurs.SANG)) }
-                setOnClickListener { choisir(c) }
+                background = StateListDrawable().apply { addState(intArrayOf(android.R.attr.state_pressed), ColorDrawable(Palette.PRESSED)) }
+                setOnClickListener { pick(c) }
             }, LinearLayout.LayoutParams(-1, dp(52f)))
         }
     }
 
-    private fun choisir(c: Contact) { ouvrirFiche(c) }
+    private fun pick(c: Contact) { openCard(c) }
 
-    private fun ouvrirRecherche() {
-        if (tous.isEmpty()) return
-        champ.setText(""); filtrer("")
-        recherche.visibility = View.VISIBLE
-        champ.requestFocus()
-        champ.post { getSystemService(InputMethodManager::class.java).showSoftInput(champ, InputMethodManager.SHOW_IMPLICIT) }
+    private fun openSearch() {
+        if (allContacts.isEmpty()) return
+        field.setText(""); filter("")
+        search.visibility = View.VISIBLE
+        field.requestFocus()
+        field.post { getSystemService(InputMethodManager::class.java).showSoftInput(field, InputMethodManager.SHOW_IMPLICIT) }
     }
 
-    private fun fermerRecherche() {
-        if (!::recherche.isInitialized || recherche.visibility != View.VISIBLE) return
-        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(champ.windowToken, 0)
-        clavierVu = false
-        champ.clearFocus()
-        recherche.visibility = View.GONE
+    private fun closeSearch() {
+        if (!::search.isInitialized || search.visibility != View.VISIBLE) return
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(field.windowToken, 0)
+        keyboardShown = false
+        field.clearFocus()
+        search.visibility = View.GONE
     }
 
-    private fun ouvrirFiche(c: Contact, anime: Boolean = true) {
-        fiche.origine = getString(R.string.tab_contacts)
-        fiche.favori = Repertoire.favori(this, c.id)
-        fiche.contact = c
-        fiche.numeros = emptyList(); fiche.messageries = emptyList(); fiche.historique = emptyList(); fiche.reseaux = emptyList()
+    private fun openCard(c: Contact, animate: Boolean = true) {
+        card.origin = getString(R.string.tab_contacts)
+        card.isStarred = ContactBook.isStarred(this, c.id)
+        card.contact = c
+        card.numbers = emptyList(); card.messagingApps = emptyList(); card.history = emptyList(); card.links = emptyList()
+        card.addresses = emptyList(); card.birthday = null
         Thread {
-            val n = Repertoire.numeros(this, c.id); val m = Repertoire.messageries(this, c.id); val r = Repertoire.reseaux(this, c.id)
-            runOnUiThread { fiche.numeros = n; fiche.messageries = m; fiche.reseaux = r }
+            val n = ContactBook.numbers(this, c.id); val m = ContactBook.messagingApps(this, c.id); val r = ContactBook.links(this, c.id)
+            val ad = ContactBook.addresses(this, c.id); val an = ContactBook.birthday(this, c.id)
+            runOnUiThread { if (card.contact === c) { card.numbers = n; card.messagingApps = m; card.links = r; card.addresses = ad; card.birthday = an } }
             if (checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) {
-                val h = JournalAppels.historique(this, n.map { it.numero })
-                runOnUiThread { if (fiche.contact === c) fiche.historique = h }
+                val h = CallHistory.history(this, n.map { it.number })
+                runOnUiThread { if (card.contact === c) card.history = h }
             }
         }.start()
-        // Arrive de la droite (on entre), comme un dossier du lanceur.
-        // Depuis la recherche : le clavier se range, la recherche reste derrière (Retour y revient).
-        if (::champ.isInitialized) getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(champ.windowToken, 0)
-        fiche.animate().cancel()
-        fiche.visibility = View.VISIBLE
-        if (!anime) { fiche.alpha = 1f; fiche.translationX = 0f; return }
-        fiche.alpha = 0f; fiche.translationX = 28f * resources.displayMetrics.density
-        fiche.animate().alpha(1f).translationX(0f).setDuration(180).setInterpolator(COURBE).start()
+        // Slides in from the right (entering), like a launcher folder.
+        // From the search: the keyboard is put away, the search stays behind (Back returns to it).
+        if (::field.isInitialized) getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(field.windowToken, 0)
+        card.animate().cancel()
+        card.visibility = View.VISIBLE
+        if (!animate) { card.alpha = 1f; card.translationX = 0f; return }
+        card.alpha = 0f; card.translationX = 28f * resources.displayMetrics.density
+        card.animate().alpha(1f).translationX(0f).setDuration(180).setInterpolator(EASE_OUT).start()
     }
 
-    private fun fermerFiche() {
-        fiche.animate().cancel()
-        fiche.animate().alpha(0f).translationX(28f * resources.displayMetrics.density).setDuration(130).setInterpolator(COURBE)
-            .withEndAction { fiche.visibility = View.GONE }.start()
+    private fun closeCard() {
+        card.animate().cancel()
+        card.animate().alpha(0f).translationX(28f * resources.displayMetrics.density).setDuration(130).setInterpolator(EASE_OUT)
+            .withEndAction { card.visibility = View.GONE }.start()
     }
 
-    /** SMS : ouvre l'appli SMS par défaut de l'utilisateur, destinataire déjà rempli (aucune autorisation). */
-    private fun ecrire(numero: String) {
-        runCatching { startActivity(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", numero, null))) }
+    /** SMS: opens the user's default SMS app with the recipient filled in (no permission needed). */
+    private fun message(number: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null))) }
     }
 
-    private fun appeler(numero: String) = appelerUri(Uri.fromParts("tel", numero, null))
+    private fun call(number: String) = callUri(Uri.fromParts("tel", number, null))
 
     /**
-     * Lancer un appel. En appli téléphone par défaut, on passe par TelecomManager.placeCall : c'est la seule porte
-     * qui laisse passer les numéros d'URGENCE (112…). Un ACTION_CALL ordinaire vers le 112 est renvoyé par Android
-     * vers... l'appli téléphone par défaut, donc nous : boucle, pas d'appel. (Trouvé.)
+     * Places a call. As the default phone app we go through TelecomManager.placeCall: it is the only path
+     * that lets EMERGENCY numbers (112...) through. A plain ACTION_CALL to 112 is sent back by Android
+     * to the default phone app, i.e. us: loop, no call.
      */
-    private fun appelerUri(uri: Uri) {
+    private fun callUri(uri: Uri) {
         val tm = getSystemService(android.telecom.TelecomManager::class.java)
-        val parDefaut = tm?.defaultDialerPackage == packageName
+        val isDefault = tm?.defaultDialerPackage == packageName
         if (checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
-            if (parDefaut && runCatching { tm!!.placeCall(uri, Bundle()) }.isSuccess) return
+            if (isDefault && runCatching { tm!!.placeCall(uri, Bundle()) }.isSuccess) return
             if (runCatching { startActivity(Intent(Intent.ACTION_CALL, uri)) }.isSuccess) return
         }
-        // Sans l'autorisation, ou en dernier recours : le clavier du système, numéro prêt.
+        // Without the permission, or as a last resort: the system dialer, number ready.
         runCatching { startActivity(Intent(Intent.ACTION_DIAL, uri)) }
     }
 }

@@ -1,6 +1,6 @@
 # Third-party components
 
-These files are not covered by the Saki / Saku license. They keep their own license.
+These files are not covered by the Tozen Home / Tozen Phone license. They keep their own license.
 
 | File | Component | License |
 | --- | --- | --- |

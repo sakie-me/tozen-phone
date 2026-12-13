@@ -1,36 +1,56 @@
-# Saku Phone
+# Tozen Phone
 
 **A calm phone app, for people the phone wears out.**
 
-![Saku Phone](social-preview.png)
+![Tozen Phone](social-preview.png)
 
-Saku replaces your phone app with something quieter. It can silently screen unknown callers, keeps a visible trace of every call it held back, and lets you answer with a text instead of picking up.
+An unknown number rings at the worst moment. A telemarketer, again. Or maybe the doctor.
 
-Like its sibling Saki Launcher, Saku has no internet access. Your contacts and call history stay on your phone.
+Tozen Phone replaces your phone app with something quieter. It can screen unknown callers without letting the phone ring, keeps a visible trace of every call it held back, and lets you answer with a text instead of picking up. Nothing is lost, nothing barges in.
 
-## Why Saku
+It has no internet access. Your contacts and call history stay on your phone.
 
-- **Unknown callers, filtered.** Straight to voicemail, without ringing, and every filtered call stays visible.
-- **Decline with a message.**
-- **Contacts, managed here.** Socials included: Discord, Bluesky, Instagram and more.
-- **Nothing leaves your phone.**
-- **Made for Saki.**
+*Formerly Saku Phone.*
+
+## Part of Tozen
+
+**Tozen (当然)** is Japanese for "naturally, of course". It's the idea behind Tozen Phone and [Tozen Home](https://github.com/sakie-me/tozen-home): **a tool that informs you, without grabbing your attention.**
+
+A dumbphone takes features away. Tozen keeps them and puts you in control: you keep the phone you have, and it becomes calm, discreet and predictable.
+
+- **Nothing on the way asks for your attention.** You're told what happened, quietly, and you decide what to do with it.
+- **The shortest path to what you already know you want.** Start typing a name or a number, the right contact is already there.
+- **Caution over zeal.** The filter never makes a call vanish: every screened call is listed, and calling back takes one tap.
+- **What you do a hundred times a day is instant.** No animation between tabs, contacts or the keypad.
+- **You change things where you see them.** Edit a contact on its card, not in a hidden menu.
+- **Honest by design.** What hasn't been tested is written down, and the code is open to read.
+
+## Why Tozen Phone
+
+- **Unknown callers, filtered.** Straight to voicemail, without ringing, and every filtered call stays visible in Recents.
+- **Telemarketing, declined.** French telemarketing ranges and numbers that failed the carrier check go to voicemail. Your contacts never do. Off until you turn it on.
+- **Decline with a message.** "Can't talk right now, I'll call you back", sent in one tap.
+- **Contacts, managed here.** Numbers, messaging apps, socials (Discord, VRChat, Bluesky, Instagram and more), address with a map link, birthday. All editable in place.
+- **Four themes.** Ink, Night, Amber and Paper, shared with Tozen Home if you want.
+- **Nothing leaves your phone.** There is no `INTERNET` permission in the app. You can check.
 
 ## What's inside
 
 - Contacts with an A to Z wheel and favorites
 - Keypad that suggests contacts as you type, whatever the number format
-- Recents grouped by person, missed calls in red, block or remove a number
+- Recents grouped by person, missed calls in color, block or remove a number
 - Full call screen: speaker, mute, keypad, hold, second call, conference
 - Screen off when the phone is at your ear
+- Long text (emails, addresses) scrolls slowly instead of being cut off
 - Screen reader labels and support for the system font size
+- English, French, German, Spanish, Dutch, Italian and Japanese
 
-![Saku Phone: contacts, recents, keypad and incoming call](screenshots.png)
+![Tozen Phone: contacts, recents, keypad and incoming call](screenshots.png)
 
 ## Install
 
-1. Download `saku-phone-0.1.0-beta.apk` from [Releases](../../releases).
-2. Install it, open Saku and accept it as your **default phone app**.
+1. Download `tozen-phone-0.2.0.apk` from [Releases](../../releases).
+2. Install it, open Tozen Phone and accept it as your **default phone app**.
 3. Contacts and notifications are asked for when needed.
 
 Signing certificate SHA-256:
@@ -38,20 +58,20 @@ Signing certificate SHA-256:
 
 Requires Android 14 or later.
 
-Pairs with [Saki Launcher](https://github.com/sakie-me/saki-launcher): your contacts show up in Saki's search and open in Saku.
+**Coming from Saku Phone?** Tozen Phone installs as a new app. Your contacts and call history belong to Android, so they're all there. Your options (filter, theme, name order) start over: set them again, make Tozen Phone your default phone app, then uninstall Saku.
 
-Details on every permission: [PERMISSIONS.md](PERMISSIONS.md). Why things are the way they are: [WHY.md](WHY.md).
+Pairs with [Tozen Home](https://github.com/sakie-me/tozen-home): your contacts show up in its search and open here.
 
-## Beta
+## Good to know
 
-This is a first public beta. **The unknown caller filter and decline messages have not been tested in real conditions yet.** The filter is off until you turn it on. If you can't afford to miss a call, leave it off for now. All known limits are in the [release notes](../../releases).
+Tozen Phone is in beta, and some features can't be tried on a single test phone. **The unknown caller filter is off until you turn it on.** If you can't afford to miss a call, read [TESTING.md](TESTING.md) first: it lists what has been checked in real conditions and what hasn't yet.
 
-Available in English and French. German, Spanish, Dutch, Italian and Japanese are machine translations, checked with DeepL but not yet reviewed by native speakers: they may contain mistakes. Corrections are welcome.
+Every permission and why it's there: [PERMISSIONS.md](PERMISSIONS.md). Why things work the way they do: [WHY.md](WHY.md). What's new: [CHANGELOG.md](CHANGELOG.md).
 
-Found a bug? Open an [issue](../../issues).
+Found a bug, or a translation that sounds off? Open an [issue](../../issues).
 
 ## License
 
-Source code under the [PolyForm Noncommercial License 1.0.0](LICENSE): free to study, modify and share, never to sell. The names, kana and logos are not covered by the license, see [TRADEMARKS.md](TRADEMARKS.md).
+Source code under the [PolyForm Noncommercial License 1.0.0](LICENSE): free to study, modify and share, never to sell. The names, Japanese characters and logos are not covered by the license, see [TRADEMARKS.md](TRADEMARKS.md).
 
 Made by **SAKIΞ** · [sakie.me](https://sakie.me). Code written with Claude (Anthropic) as collaborator.

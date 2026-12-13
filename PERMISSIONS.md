@@ -1,13 +1,13 @@
 # Permissions
 
-Saku has **no internet access**. Nothing it reads can leave your phone.
+Tozen Phone has **no internet access**. Nothing it reads can leave your phone.
 
 ## Asked through an Android prompt
 
 | Permission | What it's for | If you refuse |
 |---|---|---|
 | Default phone app (Android role) | Handle calls: call screen, incoming calls, also on the lock screen | Your previous phone app keeps handling calls |
-| Contacts (read) | Your contact list and contact cards | Saku asks again on the contacts tab |
+| Contacts (read) | Your contact list and contact cards | Tozen Phone asks again on the contacts tab |
 | Make calls | Call by tapping a number | The number opens in the system dialer |
 | Notifications | Incoming call in full screen, and the ongoing call pill | Calls work, but incoming calls don't show full screen |
 
@@ -19,7 +19,7 @@ Saku has **no internet access**. Nothing it reads can leave your phone.
 | Contacts (write) | Create, edit, favorite and delete contacts. Only when you ask, never in the background. Deleting always asks for confirmation |
 | Phone state | Recognize your voicemail number |
 | Blocked numbers | Block a number. Uses Android's shared block list |
-| Call screening | The unknown caller filter. Android asks Saku, for each incoming call, whether it should ring. Saku answers on the phone, from your contacts and call log. Off until you turn it on |
+| Call screening | The unknown caller filter. Android asks Tozen Phone, for each incoming call, whether it should ring. Tozen Phone answers on the phone, from your contacts and call log. Off until you turn it on |
 
 ## Granted automatically by Android
 
@@ -31,6 +31,6 @@ Saku has **no internet access**. Nothing it reads can leave your phone.
 
 ## What Android adds on its own
 
-When you pick any app as the default phone app, Android announces it gets access to the camera, contacts, microphone, phone and SMS. Saku doesn't ask for these: Android grants them to every default phone app.
+When you pick any app as the default phone app, Android announces it gets access to the camera, contacts, microphone, phone and SMS. Tozen Phone doesn't ask for these: Android grants them to every default phone app.
 
-Saku doesn't use the camera. It doesn't read or send SMS itself: when you decline a call with a message, Android sends that text.
+Tozen Phone doesn't use the camera. It doesn't read or send SMS itself: when you decline a call with a message, Android sends that text.

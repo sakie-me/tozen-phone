@@ -28,7 +28,7 @@
     <string name="opt_apropos">OVER</string>
     <string name="opt_par">DOOR SAKIE  ·  SAKIE.ME  ›</string>
     <string name="po_ton_message">Je bericht</string>
-    <string name="po_credits">CODE ONDER LICENTIE POLYFORM NONCOMMERCIAL 1.0.0: VRIJ OM AAN TE PASSEN EN TE DELEN, NOOIT OM TE VERKOPEN. DE NAMEN SAKI EN SAKU, DE KANA EN DE LOGO\'S ZIJN AUTEURSRECHTELIJK BESCHERMD.\nLETTERTYPE JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nSAKU HEEFT GEEN TOEGANG TOT INTERNET.\nORIGINAL AVATAR BY LARENS.</string>
+    <string name="po_credits">CODE ONDER LICENTIE POLYFORM NONCOMMERCIAL 1.0.0: VRIJ OM AAN TE PASSEN EN TE DELEN, NOOIT OM TE VERKOPEN. DE NAAM TOZEN EN DE LOGO\'S ZIJN AUTEURSRECHTELIJK BESCHERMD.\nLETTERTYPE JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nTOZEN PHONE HEEFT GEEN TOEGANG TOT INTERNET.\nORIGINAL AVATAR BY LARENS.</string>
     <string name="ong_options">OPTIES ›</string>
     <string name="ong_parle">%1$s, tabblad %2$d van %3$d</string>
     <string name="ong_selection">, geselecteerd</string>
@@ -111,6 +111,7 @@
     <string name="ap_basculer">WISSELEN</string>
     <string name="ap_annuler">ANNULEREN</string>
     <string name="tuile_bluetooth">BLUETOOTH</string>
+    <string name="ta_copie_colle">Gebruikersnaam gekopieerd, plak hem in %1$s</string>
     <string name="ta_copie">%1$s gekopieerd</string>
     <string name="tab_recents">RECENT</string>
     <string name="ta_filtre_on">Onbekende bellers gaan niet meer over</string>
@@ -155,6 +156,10 @@
     <string name="ed_ajouter_numero">+  NUMMER TOEVOEGEN</string>
     <string name="ed_reseaux">SOCIALS</string>
     <string name="ed_ajouter_reseau">+  NETWERK TOEVOEGEN</string>
+    <string name="ed_postal">ADRES</string>
+    <string name="ed_ajouter_postal">+  ADRES TOEVOEGEN</string>
+    <string name="ed_postal_hint">Straat, postcode, plaats</string>
+    <string name="ed_ajouter_anniv">+  VERJAARDAG TOEVOEGEN</string>
     <string name="ed_supprimer">CONTACT VERWIJDEREN</string>
     <string name="ed_nouveau">NIEUW CONTACT</string>
     <string name="ed_modifier">CONTACT BEWERKEN</string>
@@ -177,7 +182,15 @@
     <string name="fc_message">BERICHT</string>
     <string name="fc_ouvrir">OPENEN</string>
     <string name="fc_copier">KOPIËREN</string>
+    <string name="fc_adresse">ADRES</string>
+    <string name="fc_carte">TOON OP KAART</string>
+    <string name="fc_anniversaire">VERJAARDAG</string>
+    <string name="fc_pas_de_carte">Geen kaarten-app gevonden</string>
     <string name="fc_historique">GESCHIEDENIS</string>
     <string name="opt_langue">TAAL</string>
     <string name="langue_auto">AUTOMATISCH</string>
+    <string name="ap_spoofed">VERVALST NUMMER</string>
+    <string name="ap_telemarketing">WAARSCHIJNLIJK TELEMARKETING</string>
+    <string name="po_telemarketing">Telemarketing weigeren</string>
+    <string name="po_telemarketing_note">FRANSE TELEMARKETINGNUMMERS EN VERVALSTE NUMMERS, NOOIT JE CONTACTEN. GAAN NAAR JE VOICEMAIL.</string>
 </resources>

@@ -28,7 +28,7 @@
     <string name="opt_apropos">INFORMAZIONI</string>
     <string name="opt_par">DI SAKIE  ·  SAKIE.ME  ›</string>
     <string name="po_ton_message">Il tuo messaggio</string>
-    <string name="po_credits">CODICE CON LICENZA POLYFORM NONCOMMERCIAL 1.0.0: LIBERO DI MODIFICARLO E CONDIVIDERLO, MAI DI VENDERLO. I NOMI SAKI E SAKU, I KANA E I LOGHI SONO PROTETTI DA COPYRIGHT.\nCARATTERE JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nSAKU NON HA ACCESSO A INTERNET.\nORIGINAL AVATAR BY LARENS.</string>
+    <string name="po_credits">CODICE CON LICENZA POLYFORM NONCOMMERCIAL 1.0.0: LIBERO DI MODIFICARLO E CONDIVIDERLO, MAI DI VENDERLO. IL NOME TOZEN E I LOGHI SONO PROTETTI DA COPYRIGHT.\nCARATTERE JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nTOZEN PHONE NON HA ACCESSO A INTERNET.\nORIGINAL AVATAR BY LARENS.</string>
     <string name="ong_options">OPZIONI ›</string>
     <string name="ong_parle">%1$s, scheda %2$d di %3$d</string>
     <string name="ong_selection">, selezionata</string>
@@ -111,6 +111,7 @@
     <string name="ap_basculer">SCAMBIA</string>
     <string name="ap_annuler">ANNULLA</string>
     <string name="tuile_bluetooth">BLUETOOTH</string>
+    <string name="ta_copie_colle">Nome copiato, incollalo in %1$s</string>
     <string name="ta_copie">%1$s copiato</string>
     <string name="tab_recents">RECENTI</string>
     <string name="ta_filtre_on">I chiamanti sconosciuti non squillano più</string>
@@ -155,6 +156,10 @@
     <string name="ed_ajouter_numero">+  AGGIUNGI UN NUMERO</string>
     <string name="ed_reseaux">SOCIAL</string>
     <string name="ed_ajouter_reseau">+  AGGIUNGI UN SOCIAL</string>
+    <string name="ed_postal">INDIRIZZO</string>
+    <string name="ed_ajouter_postal">+  AGGIUNGI INDIRIZZO</string>
+    <string name="ed_postal_hint">Via, CAP, città</string>
+    <string name="ed_ajouter_anniv">+  AGGIUNGI COMPLEANNO</string>
     <string name="ed_supprimer">ELIMINA CONTATTO</string>
     <string name="ed_nouveau">NUOVO CONTATTO</string>
     <string name="ed_modifier">MODIFICA CONTATTO</string>
@@ -177,7 +182,15 @@
     <string name="fc_message">MESSAGGIO</string>
     <string name="fc_ouvrir">APRI</string>
     <string name="fc_copier">COPIA</string>
+    <string name="fc_adresse">INDIRIZZO</string>
+    <string name="fc_carte">MOSTRA SULLA MAPPA</string>
+    <string name="fc_anniversaire">COMPLEANNO</string>
+    <string name="fc_pas_de_carte">Nessuna app di mappe</string>
     <string name="fc_historique">CRONOLOGIA</string>
     <string name="opt_langue">LINGUA</string>
     <string name="langue_auto">AUTOMATICHE</string>
+    <string name="ap_spoofed">NUMERO FALSIFICATO</string>
+    <string name="ap_telemarketing">PROBABILE TELEMARKETING</string>
+    <string name="po_telemarketing">Rifiuta il telemarketing</string>
+    <string name="po_telemarketing_note">NUMERI DI TELEMARKETING FRANCESI E NUMERI FALSIFICATI, MAI I TUOI CONTATTI. VANNO IN SEGRETERIA.</string>
 </resources>

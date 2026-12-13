@@ -27,7 +27,7 @@
     <string name="opt_apropos">ABOUT</string>
     <string name="opt_par">BY SAKIE  ·  SAKIE.ME  ›</string>
     <string name="po_ton_message">Your message</string>
-    <string name="po_credits">CODE UNDER THE POLYFORM NONCOMMERCIAL 1.0.0 LICENSE: FREE TO MODIFY AND SHARE, NEVER TO SELL. THE NAMES SAKI AND SAKU, THE KANA AND THE LOGOS ARE PROTECTED BY COPYRIGHT.\nJETBRAINS MONO FONT (SIL OPEN FONT LICENSE 1.1).\nSAKU HAS NO INTERNET ACCESS.\nORIGINAL AVATAR BY LARENS.</string>
+    <string name="po_credits">CODE UNDER THE POLYFORM NONCOMMERCIAL 1.0.0 LICENSE: FREE TO MODIFY AND SHARE, NEVER TO SELL. THE TOZEN NAME AND LOGOS ARE PROTECTED BY COPYRIGHT.\nJETBRAINS MONO FONT (SIL OPEN FONT LICENSE 1.1).\nTOZEN PHONE HAS NO INTERNET ACCESS.\nORIGINAL AVATAR BY LARENS.</string>
     <string name="ong_options">OPTIONS ›</string>
     <string name="ong_parle">%1$s, tab %2$d of %3$d</string>
     <string name="ong_selection">, selected</string>
@@ -110,6 +110,7 @@
     <string name="ap_basculer">SWAP</string>
     <string name="ap_annuler">CANCEL</string>
     <string name="tuile_bluetooth">BLUETOOTH</string>
+    <string name="ta_copie_colle">Username copied, paste it in %1$s</string>
     <string name="ta_copie">%1$s copied</string>
     <string name="tab_recents">RECENTS</string>
     <string name="ta_filtre_on">Unknown callers won\'t ring</string>
@@ -154,6 +155,10 @@
     <string name="ed_ajouter_numero">+  ADD A NUMBER</string>
     <string name="ed_reseaux">SOCIAL</string>
     <string name="ed_ajouter_reseau">+  ADD A NETWORK</string>
+    <string name="ed_postal">ADDRESS</string>
+    <string name="ed_ajouter_postal">+  ADD AN ADDRESS</string>
+    <string name="ed_postal_hint">Street, postcode, city</string>
+    <string name="ed_ajouter_anniv">+  ADD THE BIRTHDAY</string>
     <string name="ed_supprimer">DELETE CONTACT</string>
     <string name="ed_nouveau">NEW CONTACT</string>
     <string name="ed_modifier">EDIT CONTACT</string>
@@ -176,7 +181,15 @@
     <string name="fc_message">MESSAGE</string>
     <string name="fc_ouvrir">OPEN</string>
     <string name="fc_copier">COPY</string>
+    <string name="fc_adresse">ADDRESS</string>
+    <string name="fc_carte">SHOW ON MAP</string>
+    <string name="fc_anniversaire">BIRTHDAY</string>
+    <string name="fc_pas_de_carte">No map app found</string>
     <string name="fc_historique">HISTORY</string>
     <string name="opt_langue">LANGUAGE</string>
     <string name="langue_auto">AUTOMATIC</string>
+    <string name="ap_spoofed">SPOOFED NUMBER</string>
+    <string name="ap_telemarketing">LIKELY TELEMARKETING</string>
+    <string name="po_telemarketing">Decline telemarketing</string>
+    <string name="po_telemarketing_note">FRENCH TELEMARKETING NUMBERS AND SPOOFED NUMBERS, NEVER YOUR CONTACTS. SENT TO YOUR VOICEMAIL.</string>
 </resources>
