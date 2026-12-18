@@ -28,7 +28,7 @@
     <string name="opt_apropos">OVER</string>
     <string name="opt_par">DOOR SAKIE  ·  SAKIE.ME  ›</string>
     <string name="po_ton_message">Je bericht</string>
-    <string name="po_credits">CODE ONDER LICENTIE POLYFORM NONCOMMERCIAL 1.0.0: VRIJ OM AAN TE PASSEN EN TE DELEN, NOOIT OM TE VERKOPEN. DE NAAM TOZEN EN DE LOGO\'S ZIJN AUTEURSRECHTELIJK BESCHERMD.\nLETTERTYPE JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nTOZEN PHONE HEEFT GEEN TOEGANG TOT INTERNET.\nORIGINAL AVATAR BY LARENS.</string>
+    <string name="po_credits">VRIJE SOFTWARE ONDER GPL 3: OM TE GEBRUIKEN, AAN TE PASSEN EN TE DELEN. EEN AANGEPASTE VERSIE KRIJGT EEN ANDERE NAAM EN VERMELDT HET ORIGINEEL. DE NAAM TOZEN EN DE LOGO\'S ZIJN BESCHERMD.\nLETTERTYPE JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nTOZEN PHONE HEEFT GEEN TOEGANG TOT INTERNET.\nORIGINAL AVATAR BY LARENS.</string>
     <string name="ong_options">OPTIES ›</string>
     <string name="ong_parle">%1$s, tabblad %2$d van %3$d</string>
     <string name="ong_selection">, geselecteerd</string>

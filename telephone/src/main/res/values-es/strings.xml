@@ -28,7 +28,7 @@
     <string name="opt_apropos">ACERCA DE</string>
     <string name="opt_par">POR SAKIE  ·  SAKIE.ME  ›</string>
     <string name="po_ton_message">Tu mensaje</string>
-    <string name="po_credits">CÓDIGO BAJO LICENCIA POLYFORM NONCOMMERCIAL 1.0.0: LIBRE PARA MODIFICAR Y COMPARTIR, NUNCA PARA VENDER. EL NOMBRE TOZEN Y LOS LOGOS ESTÁN PROTEGIDOS POR DERECHOS DE AUTOR.\nFUENTE JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nTOZEN PHONE NO TIENE ACCESO A INTERNET.\nORIGINAL AVATAR BY LARENS.</string>
+    <string name="po_credits">SOFTWARE LIBRE BAJO GPL 3: PARA USAR, MODIFICAR Y COMPARTIR. UNA VERSIÓN MODIFICADA CAMBIA DE NOMBRE Y CITA EL ORIGINAL. EL NOMBRE TOZEN Y LOS LOGOS ESTÁN PROTEGIDOS.\nFUENTE JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nTOZEN PHONE NO TIENE ACCESO A INTERNET.\nORIGINAL AVATAR BY LARENS.</string>
     <string name="ong_options">OPCIONES ›</string>
     <string name="ong_parle">%1$s, pestaña %2$d de %3$d</string>
     <string name="ong_selection">, seleccionada</string>
